@@ -1,0 +1,147 @@
+<template>
+    <section>
+        <h1 class="view-title">Activar cuenta</h1>
+        <p class="muted view-subtitle">
+            Define tu contraseña inicial para activar tu acceso institucional.
+        </p>
+
+        <div v-if="!token" class="alert alert-error" role="alert">
+            El enlace de activación está incompleto o no contiene un token
+            válido. Abre el enlace directamente desde tu correo institucional.
+        </div>
+
+        <div v-else-if="exito" class="alert alert-success" role="status">
+            <p>{{ mensajeExito }}</p>
+            <RouterLink to="/login" class="btn btn-primary" style="margin-top: 1rem">
+                Ir a iniciar sesión
+            </RouterLink>
+        </div>
+
+        <form v-else @submit.prevent="enviar" novalidate>
+            <div v-if="errorMensaje" class="alert alert-error" role="alert">
+                {{ errorMensaje }}
+            </div>
+
+            <div class="form-group">
+                <label for="password_nueva">Nueva contraseña</label>
+                <input id="password_nueva" v-model="passwordNueva" type="password" autocomplete="new-password" required
+                    :disabled="cargando || !network.isOnline" />
+            </div>
+
+            <ul class="policy-list" aria-label="Requisitos de contraseña">
+                <li :class="{ ok: reglas.longitud }">
+                    {{ reglas.longitud ? "✓" : "•" }} Mínimo 12 caracteres
+                </li>
+                <li :class="{ ok: reglas.mayuscula }">
+                    {{ reglas.mayuscula ? "✓" : "•" }} Al menos una mayúscula
+                    (A-Z)
+                </li>
+                <li :class="{ ok: reglas.minuscula }">
+                    {{ reglas.minuscula ? "✓" : "•" }} Al menos una minúscula
+                    (a-z)
+                </li>
+                <li :class="{ ok: reglas.numero }">
+                    {{ reglas.numero ? "✓" : "•" }} Al menos un número (0-9)
+                </li>
+                <li :class="{ ok: reglas.simbolo }">
+                    {{ reglas.simbolo ? "✓" : "•" }} Al menos un símbolo
+                    (!@#$...)
+                </li>
+            </ul>
+
+            <div class="form-group">
+                <label for="password_confirmacion">Confirmar contraseña</label>
+                <input id="password_confirmacion" v-model="passwordConfirmacion" type="password"
+                    autocomplete="new-password" required :disabled="cargando || !network.isOnline" />
+                <small v-if="passwordConfirmacion && !coinciden" style="color: var(--color-error-text)">
+                    Las contraseñas no coinciden.
+                </small>
+            </div>
+
+            <button type="submit" class="btn btn-primary" :disabled="!puedeEnviar || cargando || !network.isOnline">
+                {{ cargando ? "Activando cuenta..." : "Activar mi cuenta" }}
+            </button>
+        </form>
+
+        <div class="form-footer">
+            <RouterLink to="/login" class="link">Volver al inicio de sesión</RouterLink>
+        </div>
+    </section>
+</template>
+
+<script setup>
+import { computed, ref } from "vue";
+import { useRoute } from "vue-router";
+import { cuentaService } from "@/services/cuentaService";
+import { useNetworkStore } from "@/stores/networkStore";
+
+const route = useRoute();
+const network = useNetworkStore();
+
+const token = computed(() => String(route.query.token || "").trim());
+const passwordNueva = ref("");
+const passwordConfirmacion = ref("");
+const cargando = ref(false);
+const exito = ref(false);
+const mensajeExito = ref("");
+const errorMensaje = ref("");
+
+const reglas = computed(() => {
+    const val = passwordNueva.value;
+    return {
+        longitud: val.length >= 12,
+        mayuscula: /[A-Z]/.test(val),
+        minuscula: /[a-z]/.test(val),
+        numero: /\d/.test(val),
+        simbolo: /[^A-Za-z0-9]/.test(val),
+    };
+});
+
+const politicaCumplida = computed(() =>
+    Object.values(reglas.value).every(Boolean),
+);
+const coinciden = computed(
+    () =>
+        passwordNueva.value === passwordConfirmacion.value &&
+        passwordConfirmacion.value.length > 0,
+);
+const puedeEnviar = computed(
+    () => Boolean(token.value) && politicaCumplida.value && coinciden.value,
+);
+
+async function enviar() {
+    if (!puedeEnviar.value) return;
+
+    cargando.value = true;
+    errorMensaje.value = "";
+
+    try {
+        const res = await cuentaService.activarCuenta({
+            token: token.value,
+            password_nueva: passwordNueva.value,
+            password_confirmacion: passwordConfirmacion.value,
+        });
+        mensajeExito.value = res.mensaje || "Cuenta activada correctamente.";
+        exito.value = true;
+        passwordNueva.value = "";
+        passwordConfirmacion.value = "";
+    } catch (err) {
+        errorMensaje.value =
+            err.response?.data?.mensaje ||
+            "No se pudo activar la cuenta. Verifica tu conexión o solicita un nuevo enlace.";
+    } finally {
+        cargando.value = false;
+    }
+}
+</script>
+
+<style scoped>
+.view-title {
+    font-size: 1.35rem;
+    margin-bottom: 0.35rem;
+}
+
+.view-subtitle {
+    margin-bottom: 1.25rem;
+}
+</style>

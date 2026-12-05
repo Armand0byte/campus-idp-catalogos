@@ -1,0 +1,455 @@
+openapi: 3.0.3
+info:
+  title: Campus IdP & Catálogos API
+  version: 1.0.0
+  description: Contrato unificado para Autenticación (A), Gestión de Usuarios (B), Ciclo de Cuenta/PWA (C) y Catálogos.
+
+servers:
+  - url: http://127.0.0.1:8010/api/v1
+    description: Entorno local de desarrollo
+
+tags:
+  - name: Autenticacion (A)
+  - name: Cuenta (C)
+  - name: Usuarios (B)
+  - name: Catalogos (Subgrupo 2)
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token en memoria (Pinia RAM). El refresh token viaja en cookie HttpOnly.
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error_code, mensaje]
+      properties:
+        error_code:
+          type: string
+          example: ERR_VALIDACION
+        mensaje:
+          type: string
+          example: Los datos enviados no son válidos.
+        detalle:
+          type: object
+          additionalProperties: true
+          example:
+            password: ["Debe tener al menos 12 caracteres."]
+
+    UsuarioResumen:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        correo:
+          type: string
+          format: email
+        nombres:
+          type: string
+        apellidos:
+          type: string
+        estado:
+          type: string
+          enum: [PENDIENTE, ACTIVO, INACTIVO]
+        roles:
+          type: array
+          items:
+            type: string
+          example: ["ADMIN_IDP", "ESTUDIANTE"]
+        unidad_id:
+          type: string
+          format: uuid
+          nullable: true
+        creado_en:
+          type: string
+          format: date-time
+
+    AuthResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          example: Bearer
+        expires_in:
+          type: integer
+          example: 900
+        usuario:
+          $ref: "#/components/schemas/UsuarioResumen"
+
+    ResultadoImportacionCsv:
+      type: object
+      properties:
+        total_filas:
+          type: integer
+          example: 120
+        creados:
+          type: integer
+          example: 117
+        fallidos:
+          type: integer
+          example: 3
+        correos_encolados:
+          type: integer
+          example: 117
+        errores:
+          type: array
+          items:
+            type: object
+            properties:
+              fila:
+                type: integer
+                example: 14
+              correo:
+                type: string
+                example: "duplicado@campus.edu"
+              motivo:
+                type: string
+                example: "El correo ya se encuentra registrado."
+
+paths:
+  # ==================== ESTUDIANTE A ====================
+  /auth/login:
+    post:
+      tags: [Autenticacion (A)]
+      summary: CU-01 Iniciar sesión (devuelve access_token en JSON y refresh_token en cookie HttpOnly)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo, password]
+              properties:
+                correo: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: Sesión iniciada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "401":
+          description: Credenciales inválidas o cuenta no activa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /auth/refresh:
+    post:
+      tags: [Autenticacion (A)]
+      summary: Renovar access_token usando cookie HttpOnly
+      responses:
+        "200":
+          description: Token renovado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "401":
+          description: Refresh token inválido o revocado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /auth/logout:
+    post:
+      tags: [Autenticacion (A)]
+      summary: Cerrar sesión y revocar token en Redis
+      security: [{ BearerAuth: [] }]
+      responses:
+        "204":
+          description: Sesión cerrada correctamente
+
+  /auth/cambiar-clave:
+    post:
+      tags: [Autenticacion (A)]
+      summary: CU-02 Cambiar contraseña del usuario autenticado
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password_actual, password_nueva, password_confirmacion]
+              properties:
+                password_actual: { type: string, format: password }
+                password_nueva:
+                  { type: string, format: password, minLength: 12 }
+                password_confirmacion: { type: string, format: password }
+      responses:
+        "200":
+          description: Contraseña actualizada y sesiones previas revocadas
+        "422":
+          description: Error de validación o política de contraseña
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  # ==================== ESTUDIANTE C ====================
+  /cuenta/activar:
+    post:
+      tags: [Cuenta (C)]
+      summary: CU-05 Activar cuenta pendiente y definir contraseña inicial
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password_nueva, password_confirmacion]
+              properties:
+                token:
+                  {
+                    type: string,
+                    description: "Token de un solo uso recibido por correo",
+                  }
+                password_nueva:
+                  { type: string, format: password, minLength: 12 }
+                password_confirmacion: { type: string, format: password }
+      responses:
+        "200":
+          description: Cuenta activada; el usuario ya puede iniciar sesión
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje:
+                    { type: string, example: "Cuenta activada correctamente." }
+        "400":
+          description: Token inválido, usado o expirado (`ERR_TOKEN_INVALIDO`, `ERR_TOKEN_EXPIRADO`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /cuenta/recuperar:
+    post:
+      tags: [Cuenta (C)]
+      summary: CU-03 Solicitar correo de recuperación de contraseña (respuesta genérica)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo]
+              properties:
+                correo: { type: string, format: email }
+      responses:
+        "200":
+          description: Siempre responde 200 para no revelar si el correo existe
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje:
+                    type: string
+                    example: "Si el correo existe y está activo, recibirás instrucciones en unos minutos."
+        "429":
+          description: Límite de solicitudes excedido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /cuenta/restablecer:
+    post:
+      tags: [Cuenta (C)]
+      summary: CU-03 Confirmar nueva contraseña con token de recuperación
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password_nueva, password_confirmacion]
+              properties:
+                token: { type: string }
+                password_nueva:
+                  { type: string, format: password, minLength: 12 }
+                password_confirmacion: { type: string, format: password }
+      responses:
+        "200":
+          description: Contraseña restablecida y sesiones activas revocadas
+        "400":
+          description: Token inválido o expirado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  # ==================== ESTUDIANTE B ====================
+  /usuarios:
+    get:
+      tags: [Usuarios (B)]
+      summary: Listar usuarios con filtros y paginación
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: buscar
+          in: query
+          schema: { type: string }
+        - name: estado
+          in: query
+          schema: { type: string, enum: [PENDIENTE, ACTIVO, INACTIVO] }
+        - name: rol
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+      responses:
+        "200":
+          description: Lista paginada de usuarios
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/UsuarioResumen" }
+                  meta:
+                    type: object
+                    properties:
+                      page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+
+    post:
+      tags: [Usuarios (B)]
+      summary: CU-04 Alta individual de usuario (crea en PENDIENTE y encola activación en C)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo, nombres, apellidos, roles]
+              properties:
+                correo: { type: string, format: email }
+                nombres: { type: string }
+                apellidos: { type: string }
+                unidad_id: { type: string, format: uuid, nullable: true }
+                roles:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+      responses:
+        "201":
+          description: Usuario creado en estado PENDIENTE y activación encolada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioResumen" }
+        "409":
+          description: Correo duplicado (`ERR_CORREO_DUPLICADO`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /usuarios/importaciones:
+    post:
+      tags: [Usuarios (B)]
+      summary: CU-04 Carga masiva de usuarios vía CSV
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo]
+              properties:
+                archivo:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Resultado del procesamiento fila por fila
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResultadoImportacionCsv" }
+        "400":
+          description: Estructura inválida o CSV Injection detectada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /usuarios/{id}/roles:
+    patch:
+      tags: [Usuarios (B)]
+      summary: CU-07 Actualizar roles de un usuario
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roles]
+              properties:
+                roles:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+      responses:
+        "200":
+          description: Roles actualizados
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioResumen" }
+
+  /usuarios/{id}/baja:
+    post:
+      tags: [Usuarios (B)]
+      summary: CU-06 Dar de baja usuario (pasa a INACTIVO y revoca sesiones)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                motivo: { type: string }
+      responses:
+        "200":
+          description: Usuario dado de baja
+
+  # ==================== SUBGRUPO CATÁLOGOS ====================
+  /catalogos/unidades:
+    get:
+      tags: [Catalogos (Subgrupo 2)]
+      summary: Lectura de unidades/facultades (cacheable en PWA para selects y modo offline)
+      responses:
+        "200":
+          description: Catálogo público de unidades activas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        codigo: { type: string }
+                        nombre: { type: string }
+                        tipo: { type: string, example: "FACULTAD" }
