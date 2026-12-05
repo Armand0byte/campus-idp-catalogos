@@ -3,20 +3,18 @@
 namespace App\Mail;
 
 use App\Models\Usuario;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
-use Illuminate\Queue\SerializesModels;
 
-class RecuperarClaveMail extends Mailable implements ShouldQueue
+/**
+ * Plantilla del correo de recuperación de contraseña.
+ *
+ * No se envía por sí sola: el job correspondiente la renderiza con `render()` y entrega el HTML
+ * al adaptador de correo configurado (SMTP local o API institucional).
+ */
+class RecuperarClaveMail extends Mailable
 {
-    use Queueable, SerializesModels;
-
-    public int $tries = 3;
-    public array $backoff = [10, 30, 60];
-
     public string $enlaceRecuperacion;
 
     public function __construct(
@@ -26,7 +24,6 @@ class RecuperarClaveMail extends Mailable implements ShouldQueue
     ) {
         $base = rtrim(config('notificaciones.frontend_url'), '/');
         $this->enlaceRecuperacion = "{$base}/restablecer?token={$tokenPlano}";
-        $this->onQueue('emails');
     }
 
     public function envelope(): Envelope

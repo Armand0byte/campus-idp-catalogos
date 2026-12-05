@@ -2,6 +2,7 @@
 
 use App\Models\Usuario;
 use App\Services\CuentaCicloVidaService;
+use App\Services\NotificacionCuentaService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 
@@ -21,6 +22,35 @@ Artisan::command('dev:activar-demo {correo=ana.demo@campus.edu}', function (stri
         ]
     );
 
+    if ($usuario->estado !== 'PENDIENTE') {
+        $this->warn("{$usuario->correo} ya no está PENDIENTE; no se emite una nueva activación.");
+
+        return;
+    }
+
     $service->emitirActivacion($usuario);
     $this->info('Correo de activación enviado a la cola ('.config('queue.default')."), destinatario: {$usuario->correo}.");
 })->purpose('Crea un usuario demo PENDIENTE y emite su correo de activación');
+
+Artisan::command('dev:activar-lote {cantidad=30}', function (int $cantidad, NotificacionCuentaService $notificaciones) {
+    $lote = now()->format('His');
+
+    for ($i = 1; $i <= $cantidad; $i++) {
+        $usuario = Usuario::create([
+            'codigo' => "LOTE-{$lote}-{$i}",
+            'nombres' => 'Demo',
+            'apellidos' => "Lote {$i}",
+            'correo' => "lote{$lote}.{$i}@campus.edu",
+            'rol' => 'ESTUDIANTE',
+            'estado' => 'PENDIENTE',
+        ]);
+
+        $notificaciones->programarActivacion($usuario->id, $usuario->correo, $usuario->nombres);
+    }
+
+    $this->info("{$cantidad} usuarios PENDIENTES creados y sus activaciones programadas (cola: ".config('queue.default').').');
+
+    if (config('queue.default') === 'sync') {
+        $this->warn('Con QUEUE_CONNECTION=sync los correos salen sin límite. Usa redis y un worker para comprobar el tope por minuto.');
+    }
+})->purpose('Simula una carga CSV: crea N usuarios PENDIENTES y programa sus activaciones (para comprobar el límite por minuto)');

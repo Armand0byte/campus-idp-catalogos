@@ -2,25 +2,27 @@
 
 namespace App\Services;
 
-use App\Mail\ActivarCuentaMail;
-use App\Mail\RecuperarClaveMail;
+use App\Events\ContrasenaRestablecida;
 use App\Models\TokenCuenta;
 use App\Models\Usuario;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class CuentaCicloVidaService
 {
-    public function emitirActivacion(Usuario $usuario, int $horas = 24): void
+    public function __construct(private readonly NotificacionCuentaService $notificaciones) {}
+
+    /**
+     * La vigencia del enlace sale de config('notificaciones.ttl.activacion').
+     */
+    public function emitirActivacion(Usuario $usuario): void
     {
-        $tokenPlano = $this->generarToken($usuario, 'ACTIVACION', now()->addHours($horas));
-        Mail::to($usuario->correo)->queue(new ActivarCuentaMail($usuario, $tokenPlano, $horas));
+        $this->notificaciones->programarActivacion($usuario->id, $usuario->correo, $usuario->nombres);
     }
 
-    public function solicitarRecuperacion(string $correo, int $minutos = 30): void
+    public function solicitarRecuperacion(string $correo): void
     {
         $usuario = Usuario::whereRaw('LOWER(correo) = ?', [strtolower(trim($correo))])->first();
 
@@ -29,8 +31,7 @@ class CuentaCicloVidaService
             return;
         }
 
-        $tokenPlano = $this->generarToken($usuario, 'RECUPERACION', now()->addMinutes($minutos));
-        Mail::to($usuario->correo)->queue(new RecuperarClaveMail($usuario, $tokenPlano, $minutos));
+        $this->notificaciones->programarRecuperacion($usuario->id, $usuario->correo, $usuario->nombres);
     }
 
     public function validarToken(string $tokenPlano, string $tipo): TokenCuenta
@@ -84,7 +85,7 @@ class CuentaCicloVidaService
 
     public function restablecerClave(string $tokenPlano, string $nuevaClave): Usuario
     {
-        return DB::transaction(function () use ($tokenPlano, $nuevaClave) {
+        $usuario = DB::transaction(function () use ($tokenPlano, $nuevaClave) {
             $hash = hash('sha256', $tokenPlano);
 
             $registro = TokenCuenta::where('token_hash', $hash)
@@ -108,9 +109,19 @@ class CuentaCicloVidaService
 
             return $usuario;
         });
+
+        // Ya confirmada la transacción: el módulo de autenticación escucha este evento
+        // para revocar las sesiones y los tokens vigentes del usuario.
+        ContrasenaRestablecida::dispatch($usuario->id);
+
+        return $usuario;
     }
 
-    private function generarToken(Usuario $usuario, string $tipo, $expiraEn): string
+    /**
+     * Emite un token de un solo uso y devuelve su valor en claro (en BD solo se guarda el hash).
+     * Lo usan los jobs de correo al momento de enviar.
+     */
+    public function generarToken(Usuario $usuario, string $tipo, $expiraEn): string
     {
         // Invalida tokens previos sin usar del mismo tipo para ese usuario
         TokenCuenta::where('usuario_id', $usuario->id)

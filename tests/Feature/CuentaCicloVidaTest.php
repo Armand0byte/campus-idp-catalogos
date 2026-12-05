@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
-use App\Mail\RecuperarClaveMail;
+use App\Events\ContrasenaRestablecida;
+use App\Jobs\EnviarCorreoRecuperacionJob;
 use App\Models\TokenCuenta;
 use App\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -94,7 +96,7 @@ class CuentaCicloVidaTest extends TestCase
 
     public function test_recuperacion_no_enumera_correos_y_solo_encola_para_activos(): void
     {
-        Mail::fake();
+        Bus::fake();
 
         Usuario::create([
             'codigo' => 'DOC-20001',
@@ -106,14 +108,68 @@ class CuentaCicloVidaTest extends TestCase
             'estado' => 'ACTIVO',
         ]);
 
-        // Correo inexistente: responde 200 pero NO encola correo
+        // Correo inexistente: responde 200 pero NO programa ningún envío
         $this->postJson('/api/v1/cuenta/recuperar', ['correo' => 'noexiste@campus.edu'])
             ->assertOk();
-        Mail::assertNothingQueued();
+        Bus::assertNothingDispatched();
 
-        // Correo activo: responde 200 y encola RecuperarClaveMail
+        // Correo activo: responde 200 y programa el job en la cola prioritaria
         $this->postJson('/api/v1/cuenta/recuperar', ['correo' => 'marta@campus.edu'])
             ->assertOk();
-        Mail::assertQueued(RecuperarClaveMail::class, fn ($mail) => $mail->hasTo('marta@campus.edu'));
+        Bus::assertDispatched(
+            EnviarCorreoRecuperacionJob::class,
+            fn ($job) => $job->correo === 'marta@campus.edu' && $job->queue === 'correos-prioritarios'
+        );
+    }
+
+    public function test_restablecer_clave_dispara_el_evento_contrasena_restablecida(): void
+    {
+        // Solo se falsea este evento; los eventos de Eloquent (UUID del modelo) siguen activos
+        Event::fake([ContrasenaRestablecida::class]);
+
+        $usuario = Usuario::create([
+            'codigo' => 'DOC-20002',
+            'nombres' => 'Rosa',
+            'apellidos' => 'Díaz',
+            'correo' => 'rosa@campus.edu',
+            'password' => Hash::make('ClaveVieja#2026'),
+            'rol' => 'DOCENTE',
+            'estado' => 'ACTIVO',
+        ]);
+
+        $tokenPlano = Str::random(64);
+        TokenCuenta::create([
+            'usuario_id' => $usuario->id,
+            'tipo' => 'RECUPERACION',
+            'token_hash' => hash('sha256', $tokenPlano),
+            'expira_en' => now()->addMinutes(30),
+        ]);
+
+        $this->postJson('/api/v1/cuenta/restablecer', [
+            'token' => $tokenPlano,
+            'password_nueva' => 'NuevaClave#2026x',
+            'password_confirmacion' => 'NuevaClave#2026x',
+        ])->assertOk();
+
+        $this->assertTrue(Hash::check('NuevaClave#2026x', $usuario->fresh()->password));
+        Event::assertDispatched(
+            ContrasenaRestablecida::class,
+            fn ($evento) => $evento->usuarioId === $usuario->id && $evento->motivo === 'RECUPERACION_CLAVE'
+        );
+    }
+
+    public function test_restablecer_con_token_invalido_no_dispara_el_evento(): void
+    {
+        Event::fake([ContrasenaRestablecida::class]);
+
+        $this->postJson('/api/v1/cuenta/restablecer', [
+            'token' => Str::random(64),
+            'password_nueva' => 'NuevaClave#2026x',
+            'password_confirmacion' => 'NuevaClave#2026x',
+        ])
+            ->assertStatus(400)
+            ->assertJsonPath('error_code', 'ERR_TOKEN_INVALIDO');
+
+        Event::assertNotDispatched(ContrasenaRestablecida::class);
     }
 }

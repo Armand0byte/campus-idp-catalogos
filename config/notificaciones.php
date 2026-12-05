@@ -7,6 +7,7 @@ return [
         'activacion' => (int) env('TOKEN_ACTIVACION_TTL_MIN', 1440),
         'recuperacion' => (int) env('TOKEN_RECUPERACION_TTL_MIN', 30),
     ],
+    'limite_activaciones_por_minuto' => (int) env('NOTIFICADOR_ACTIVACIONES_POR_MIN', 20),
     'api_institucional' => [
         'url' => env('NOTIFICADOR_API_URL'),
         'api_key' => env('NOTIFICADOR_API_KEY'),
