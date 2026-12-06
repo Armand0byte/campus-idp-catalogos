@@ -21,6 +21,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Access token en memoria (Pinia RAM). El refresh token viaja en cookie HttpOnly.
+    CatalogosKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Llave de lectura del sistema consumidor. Usar HTTPS para la integración.
 
   schemas:
     ErrorResponse:
@@ -432,24 +437,118 @@ paths:
           description: Usuario dado de baja
 
   # ==================== SUBGRUPO CATÁLOGOS ====================
-  /catalogos/unidades:
+  /catalogos/facultades:
     get:
       tags: [Catalogos (Subgrupo 2)]
-      summary: Lectura de unidades/facultades (cacheable en PWA para selects y modo offline)
+      summary: INT-06 · Listar facultades activas
+      security: [{ CatalogosKey: [] }]
+      parameters:
+        - &paramPagina
+          name: pagina
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - &paramPorPagina
+          name: por_pagina
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
       responses:
         "200":
-          description: Catálogo público de unidades activas
+          description: Facultades activas y metadatos de paginación
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        id: { type: string, format: uuid }
-                        codigo: { type: string }
-                        nombre: { type: string }
-                        tipo: { type: string, example: "FACULTAD" }
+              example:
+                data: [{ id: "e512111a-3255-42d7-be62-a58fd1b12e0e", codigo: FACULTAD-DE-INGENIERIA-Y-ARQUITECTURA, nombre: Facultad de Ingeniería y Arquitectura, estado: ACTIVO }]
+                meta: { pagina: 1, por_pagina: 25, ultima_pagina: 1, total: 1 }
+        "401": &credencialCatalogos
+          description: Llave de catálogos ausente o inválida
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "422": &filtrosCatalogos
+          description: Filtros inválidos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /catalogos/escuelas:
+    get:
+      tags: [Catalogos (Subgrupo 2)]
+      summary: INT-06 · Listar escuelas activas con plan asignado
+      security: [{ CatalogosKey: [] }]
+      parameters: [*paramPagina, *paramPorPagina]
+      responses:
+        "200":
+          description: Escuelas activas y metadatos de paginación
+          content:
+            application/json:
+              example:
+                data: [{ codigo: EISI, nombre: Escuela de Ingeniería de Sistemas Informáticos, plan_id: 4124, facultad_codigo: FACULTAD-DE-INGENIERIA-Y-ARQUITECTURA, facultad: Facultad de Ingeniería y Arquitectura }]
+                meta: { pagina: 1, por_pagina: 25, ultima_pagina: 1, total: 1 }
+        "401": *credencialCatalogos
+        "422": *filtrosCatalogos
+
+  /catalogos/escuelas/{codigo}/plan:
+    get:
+      tags: [Catalogos (Subgrupo 2)]
+      summary: INT-06 · Consultar el plan asignado a una escuela
+      security: [{ CatalogosKey: [] }]
+      parameters:
+        - &paramEscuela
+          name: codigo
+          in: path
+          required: true
+          schema: { type: string, example: EISI }
+      responses:
+        "200":
+          description: Plan asignado y datos de su origen
+          content:
+            application/json:
+              example:
+                data: &ejemploPlan
+                  escuela_codigo: EISI
+                  escuela: Escuela de Ingeniería de Sistemas Informáticos
+                  facultad_codigo: FACULTAD-DE-INGENIERIA-Y-ARQUITECTURA
+                  facultad: Facultad de Ingeniería y Arquitectura
+                  plan_id: 4124
+                  codigo_carrera: I00515
+                  carrera: Ingeniería de Sistemas Informáticos
+                  anio: "2025"
+                  modalidad: PR
+                  grado: GRADO
+                  tipo_titulo: Ingeniería
+                  calidad: B - Con advertencias
+                  advertencias: "UV de obligatorias: 176 de 200 declaradas"
+        "401": *credencialCatalogos
+        "404": &escuelaCatalogos
+          description: Escuela inexistente o inactiva
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /catalogos/escuelas/{codigo}/materias:
+    get:
+      tags: [Catalogos (Subgrupo 2)]
+      summary: INT-06 · Materias del plan de la escuela por ciclo
+      security: [{ CatalogosKey: [] }]
+      parameters:
+        - *paramEscuela
+        - name: ciclo
+          in: query
+          description: Los filtros par e impar excluyen los ciclos especiales 0 y 100.
+          schema: { type: string, enum: [par, impar, todos], default: todos, example: impar }
+        - *paramPagina
+        - *paramPorPagina
+      responses:
+        "200":
+          description: Materias paginadas, plan asignado y ciclo consultado
+          content:
+            application/json:
+              example:
+                plan: *ejemploPlan
+                ciclo: impar
+                data:
+                  - { id_materia: 59882, codigo: CAD115, nombre: Cálculo Diferencial, ciclo: 1, uv: "4.00", tipo: Obligatoria, prerrequisitos: null, correquisitos: null, uv_aprobadas_requeridas: "0.00" }
+                meta: { pagina: 1, por_pagina: 1, ultima_pagina: 31, total: 31 }
+        "401": *credencialCatalogos
+        "404": *escuelaCatalogos
+        "422": *filtrosCatalogos
