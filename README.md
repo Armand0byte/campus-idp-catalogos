@@ -139,6 +139,6 @@ git merge origin/main
 
 Haz tus commits y el `push` en tu rama. En GitHub, abre un pull request con base `main` y solicita la revisión de Rodrigo (`@Armand0byte`), quien integra los cambios. Comparte los cambios de configuración en `.env.example` y los archivos de bloqueo de dependencias. Mantén `.env`, `vendor` y `node_modules` en tu computadora.
 
-La base incluye las migraciones estándar de Laravel. El catálogo de facultades se implementa en el primer PR del módulo, usando el modelo de datos y el contrato que el equipo acuerde. Las pruebas del despliegue con tres instancias Apache y Nginx corresponden al entorno de integración.
+Para cargar planes de estudio, asignarlos a escuelas y consultar materias por ciclo, sigue la [guía de Catálogos](docs/catalogos.md). Incluye la demostración por la VPN y el contrato para Asignación de Carga. Las pruebas del despliegue con tres instancias Apache y Nginx corresponden al entorno de integración.
 
 La estructura inicial parte del proyecto [laravel/laravel](https://github.com/laravel/laravel/tree/f32d7019cbd0ab0c378b3154c551d0c60c553ebc), con licencia MIT.
