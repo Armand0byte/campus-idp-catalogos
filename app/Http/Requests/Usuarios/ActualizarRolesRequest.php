@@ -3,14 +3,17 @@
 namespace App\Http\Requests\Usuarios;
 
 use App\Http\Requests\SolicitudApi;
+use App\Support\ReglasUsuario;
 
 class ActualizarRolesRequest extends SolicitudApi
 {
     public function rules(): array
     {
-        return [
-            'roles' => ['required', 'array', 'min:1', 'max:10'],
-            'roles.*' => ['required', 'string', 'max:40', 'distinct:ignore_case'],
-        ];
+        return ReglasUsuario::roles();
+    }
+
+    public function messages(): array
+    {
+        return ReglasUsuario::mensajes();
     }
 }

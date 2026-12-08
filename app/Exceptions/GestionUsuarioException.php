@@ -76,6 +76,23 @@ class GestionUsuarioException extends RuntimeException
         return new self(409, 'ERR_ULTIMO_ADMIN', 'Debe quedar al menos un administrador activo en el sistema.');
     }
 
+    // ---------- Carga masiva CSV: el archivo completo se rechaza sin crear a nadie ----------
+
+    public static function csvEstructura(string $mensaje, array $detalle = []): self
+    {
+        return new self(400, 'ERR_CSV_ESTRUCTURA', $mensaje, $detalle);
+    }
+
+    /**
+     * @param  list<int>  $filas
+     */
+    public static function csvInyeccion(array $filas): self
+    {
+        return new self(400, 'ERR_CSV_INYECCION', 'El archivo contiene celdas que empiezan con =, +, -, @ o caracteres de control. Corrígelas y vuelve a cargarlo.', [
+            'filas' => $filas,
+        ]);
+    }
+
     public function render(): JsonResponse
     {
         return response()->json([
