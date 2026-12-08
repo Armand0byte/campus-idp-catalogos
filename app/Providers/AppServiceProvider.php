@@ -5,6 +5,9 @@ namespace App\Providers;
 use App\Adapters\Correo\CorreoInstitucionalAdapter;
 use App\Adapters\Correo\NotificadorCorreoInterface;
 use App\Adapters\Correo\SmtpLocalAdapter;
+use App\Clients\Catalogos\ClienteCatalogos;
+use App\Clients\Catalogos\ClienteCatalogosHttp;
+use App\Clients\Catalogos\ClienteCatalogosLocal;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -27,6 +30,19 @@ class AppServiceProvider extends ServiceProvider
                 'API_INSTITUCIONAL' => new CorreoInstitucionalAdapter(),
                 default => throw new InvalidArgumentException(
                     "NOTIFICADOR_CORREO_DRIVER inválido: [{$driver}]. Usa SMTP_LOCAL o API_INSTITUCIONAL."
+                ),
+            };
+        });
+
+        // INT-04: Catálogos en la misma aplicación o consumido por su API.
+        $this->app->bind(ClienteCatalogos::class, function ($app) {
+            $cfg = config('usuarios.catalogos');
+
+            return match (strtoupper(trim((string) $cfg['driver']))) {
+                'LOCAL' => $app->make(ClienteCatalogosLocal::class),
+                'HTTP' => new ClienteCatalogosHttp((string) $cfg['url'], (string) $cfg['api_key'], max(1, (int) $cfg['timeout'])),
+                default => throw new InvalidArgumentException(
+                    "USUARIOS_CATALOGOS_DRIVER inválido: [{$cfg['driver']}]. Usa LOCAL o HTTP."
                 ),
             };
         });

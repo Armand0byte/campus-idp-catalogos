@@ -55,6 +55,11 @@ class CuentaCicloVidaService
             throw new HttpException(410, 'ERR_TOKEN_EXPIRADO');
         }
 
+        // Mismo criterio que activarCuenta(): no mostrar el formulario a una cuenta dada de baja.
+        if ($tipo === 'ACTIVACION' && $registro->usuario->estado !== 'PENDIENTE') {
+            throw new HttpException(409, 'ERR_CUENTA_NO_PENDIENTE');
+        }
+
         return $registro;
     }
 
@@ -71,6 +76,12 @@ class CuentaCicloVidaService
             $this->asegurarVigencia($registro);
 
             $usuario = Usuario::where('id', $registro->usuario_id)->lockForUpdate()->firstOrFail();
+
+            // Una cuenta dada de baja (CU-06) no se reactiva con un enlace que el job emitió después de la baja.
+            if ($usuario->estado !== 'PENDIENTE') {
+                throw new HttpException(409, 'ERR_CUENTA_NO_PENDIENTE');
+            }
+
             $usuario->update([
                 'password' => Hash::make($nuevaClave),
                 'estado' => 'ACTIVO',

@@ -27,7 +27,6 @@ class NotificacionCuentaTest extends TestCase
             'apellidos' => 'Pérez',
             'correo' => 'ana'.random_int(1000, 9999).'@campus.edu',
             'password' => $estado === 'ACTIVO' ? Hash::make('ClaveInicial#2026') : null,
-            'rol' => 'ESTUDIANTE',
             'estado' => $estado,
         ]);
     }
