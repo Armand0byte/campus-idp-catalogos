@@ -17,10 +17,13 @@ Artisan::command('dev:activar-demo {correo=ana.demo@campus.edu}', function (stri
             'codigo' => 'EST-'.random_int(10000, 99999),
             'nombres' => 'Ana',
             'apellidos' => 'Demo',
-            'rol' => 'ESTUDIANTE',
             'estado' => 'PENDIENTE',
         ]
     );
+
+    if ($usuario->wasRecentlyCreated) {
+        $usuario->roles()->attach('ESTUDIANTE');
+    }
 
     if ($usuario->estado !== 'PENDIENTE') {
         $this->warn("{$usuario->correo} ya no está PENDIENTE; no se emite una nueva activación.");
@@ -41,9 +44,9 @@ Artisan::command('dev:activar-lote {cantidad=30}', function (int $cantidad, Noti
             'nombres' => 'Demo',
             'apellidos' => "Lote {$i}",
             'correo' => "lote{$lote}.{$i}@campus.edu",
-            'rol' => 'ESTUDIANTE',
             'estado' => 'PENDIENTE',
         ]);
+        $usuario->roles()->attach('ESTUDIANTE');
 
         $notificaciones->programarActivacion($usuario->id, $usuario->correo, $usuario->nombres);
     }
