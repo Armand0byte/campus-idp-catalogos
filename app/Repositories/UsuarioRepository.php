@@ -70,7 +70,7 @@ class UsuarioRepository
             'nombres' => trim($datos['nombres']),
             'apellidos' => trim($datos['apellidos']),
             'correo' => self::normalizarCorreo($datos['correo']),
-            'unidad_id' => $datos['unidad_id'] ?? null,
+            'unidad_id' => isset($datos['unidad_id']) ? strtolower($datos['unidad_id']) : null, // PostgreSQL devuelve los UUID en minúsculas
             'origen' => $datos['origen'] ?? 'MANUAL',
             'estado' => 'PENDIENTE',
         ]);

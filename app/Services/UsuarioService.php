@@ -29,6 +29,7 @@ class UsuarioService
         private readonly UsuarioRepository $usuarios,
         private readonly BitacoraRepository $bitacora,
         private readonly NotificacionCuentaService $notificaciones,
+        private readonly UnidadesAcademicasService $unidades,
     ) {}
 
     public function listar(array $filtros): LengthAwarePaginator
@@ -52,6 +53,8 @@ class UsuarioService
     public function darDeAlta(array $datos, array $roles, ActorBitacora $actor, string $origen = 'MANUAL'): Usuario
     {
         $roles = $this->validarRoles($roles);
+        // INT-04, antes de abrir la transacción: puede hacer una llamada HTTP a Catálogos.
+        $this->unidades->asegurarUnidadActiva($datos['unidad_id'] ?? null);
 
         try {
             return DB::transaction(function () use ($datos, $roles, $actor, $origen) {

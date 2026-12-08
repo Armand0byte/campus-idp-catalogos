@@ -56,6 +56,18 @@ class GestionUsuarioException extends RuntimeException
         ]);
     }
 
+    public static function unidadInexistente(): self
+    {
+        return new self(422, 'ERR_UNIDAD_INEXISTENTE', 'La unidad académica no existe o no está activa en Catálogos.', [
+            'unidad_id' => ['Selecciona una facultad activa del catálogo.'],
+        ]);
+    }
+
+    public static function catalogosNoDisponibles(): self
+    {
+        return new self(503, 'ERR_CATALOGOS_NO_DISPONIBLE', 'No se pudo validar la unidad académica porque Catálogos no responde. Intenta más tarde o registra al usuario sin unidad.');
+    }
+
     public static function yaInactivo(): self
     {
         return new self(409, 'ERR_USUARIO_INACTIVO', 'El usuario ya se encuentra dado de baja.');
