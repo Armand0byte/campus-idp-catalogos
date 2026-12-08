@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
 
+
 class AppServiceProvider extends ServiceProvider
 {
     /**
@@ -41,5 +42,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('correos-activacion', fn () => Limit::perMinute(
             (int) config('notificaciones.limite_activaciones_por_minuto')
         ));
+
+         RateLimiter::for('login', function ($request) {
+        return Limit::perMinute(5)->by(
+            $request->ip()
+        );
+    });
     }
 }
