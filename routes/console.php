@@ -35,7 +35,7 @@ Artisan::command('dev:activar-demo {correo=ana.demo@campus.edu}', function (stri
     $this->info('Correo de activación enviado a la cola ('.config('queue.default')."), destinatario: {$usuario->correo}.");
 })->purpose('Crea un usuario demo PENDIENTE y emite su correo de activación');
 
-Artisan::command('dev:admin {correo?}', function (?string $correo) {
+Artisan::command('dev:admin {correo?}', function (?string $correo = null) {
     if (! app()->environment('local', 'testing')) {
         $this->error('Este comando solo se usa con APP_ENV=local.');
 
