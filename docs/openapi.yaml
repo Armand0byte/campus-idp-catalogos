@@ -12,6 +12,12 @@ tags:
   - name: Autenticacion (A)
   - name: Cuenta (C)
   - name: Usuarios (B)
+    description: >-
+      Gestión de usuarios. Requiere un usuario ACTIVO con rol ADMIN (401 `ERR_NO_AUTENTICADO`, 403 `ERR_SIN_PERMISO`).
+      Mientras se integra CU-01, en local y testing se admite el token provisional `IDP_AUTH_PROVISIONAL_TOKEN`.
+      Límite de 120 peticiones por minuto por usuario en todas las rutas (429 con ErrorLimite).
+  - name: Integracion Registro (B)
+    description: INT-01. Altas de estudiantes desde el backend de Registro Académico.
   - name: Catalogos (Subgrupo 2)
 
 components:
@@ -26,6 +32,13 @@ components:
       in: header
       name: X-API-Key
       description: Llave de lectura del sistema consumidor. Usar HTTPS para la integración.
+    RegistroKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: >-
+        INT-01. Llave del backend de Registro Académico, generada con `php artisan usuarios:llave-registro`.
+        El servidor guarda solo su hash (INTEGRACION_REGISTRO_LLAVES_SHA256). Usar HTTPS para la integración.
 
   schemas:
     ErrorResponse:
@@ -44,15 +57,31 @@ components:
           example:
             password: ["Debe tener al menos 12 caracteres."]
 
+    ErrorLimite:
+      type: object
+      description: >-
+        Respuesta 429 del limitador de peticiones de Laravel. A diferencia de ErrorResponse, no trae `error_code`;
+        la cabecera `Retry-After` indica cuántos segundos esperar.
+      properties:
+        message:
+          type: string
+          example: Too Many Attempts.
+
     UsuarioResumen:
       type: object
+      description: Las respuestas de /usuarios devuelven este objeto directamente, sin envoltura `data`.
       properties:
         id:
           type: string
           format: uuid
+        codigo:
+          type: string
+          description: Código o carnet institucional, en mayúsculas.
+          example: EST-2026045
         correo:
           type: string
           format: email
+          description: Siempre en minúsculas.
         nombres:
           type: string
         apellidos:
@@ -63,15 +92,83 @@ components:
         roles:
           type: array
           items:
-            type: string
-          example: ["ADMIN_IDP", "ESTUDIANTE"]
+            $ref: "#/components/schemas/Rol"
+          example: ["ADMIN", "ESTUDIANTE"]
         unidad_id:
           type: string
           format: uuid
           nullable: true
+          description: Id de una facultad activa de Catálogos (INT-04), en minúsculas.
+        origen:
+          type: string
+          enum: [MANUAL, CSV, REGISTRO]
+          description: Cómo se dio de alta la cuenta.
         creado_en:
           type: string
           format: date-time
+        activado_en:
+          type: string
+          format: date-time
+          nullable: true
+        dado_baja_en:
+          type: string
+          format: date-time
+          nullable: true
+        motivo_baja:
+          type: string
+          nullable: true
+
+    Rol:
+      type: string
+      enum: [ADMIN, SOPORTE, DOCENTE, ESTUDIANTE]
+
+    AltaUsuario:
+      type: object
+      required: [codigo, nombres, apellidos, correo]
+      properties:
+        codigo:
+          type: string
+          minLength: 3
+          maxLength: 50
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          example: EST-2026045
+        nombres:
+          type: string
+          maxLength: 120
+          description: Sin saltos de línea ni caracteres de control.
+          example: Ana Sofía
+        apellidos:
+          type: string
+          maxLength: 120
+          description: Sin saltos de línea ni caracteres de control.
+          example: Hernández
+        correo:
+          type: string
+          format: email
+          maxLength: 180
+          example: ana.hernandez@campus.edu
+        unidad_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Facultad activa de Catálogos (INT-04). Si se envía y Catálogos no responde, el alta se rechaza con 503.
+
+    FilaImportacion:
+      type: object
+      properties:
+        fila:
+          type: integer
+          description: >-
+            Número de registro en el archivo, contando el encabezado y las líneas en blanco. Coincide con la línea
+            salvo que haya celdas entre comillas con saltos de línea.
+          example: 14
+        correo:
+          type: string
+          description: Correo de la fila, o `-` si no se pudo leer.
+          example: "duplicado@campus.edu"
+        motivo:
+          type: string
+          example: "Ya existe una cuenta registrada con ese correo."
 
     AuthResponse:
       type: object
@@ -92,30 +189,40 @@ components:
       properties:
         total_filas:
           type: integer
+          description: Filas de datos procesadas (sin encabezado ni líneas en blanco).
           example: 120
         creados:
           type: integer
+          description: Cuentas creadas, incluidas las que aparecen en `avisos`.
           example: 117
         fallidos:
           type: integer
           example: 3
         correos_encolados:
           type: integer
-          example: 117
+          description: Activaciones programadas. Puede ser menor que `creados` si falló el envío de alguna (ver `avisos`).
+          example: 116
         errores:
           type: array
-          items:
-            type: object
-            properties:
-              fila:
-                type: integer
-                example: 14
-              correo:
-                type: string
-                example: "duplicado@campus.edu"
-              motivo:
-                type: string
-                example: "El correo ya se encuentra registrado."
+          description: Filas que no se crearon.
+          items: { $ref: "#/components/schemas/FilaImportacion" }
+        avisos:
+          type: array
+          description: Filas creadas con alguna incidencia, p. ej. el correo de activación no salió.
+          items: { $ref: "#/components/schemas/FilaImportacion" }
+
+    EstudianteRegistro:
+      type: object
+      description: Respuesta de INT-01. Solo lo necesario para enlazar al estudiante con su cuenta.
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string, example: HM21001 }
+        correo: { type: string, format: email, example: hm21001@campus.edu }
+        nombres: { type: string }
+        apellidos: { type: string }
+        unidad_id: { type: string, format: uuid, nullable: true }
+        estado: { type: string, enum: [PENDIENTE, ACTIVO, INACTIVO] }
+        creado_en: { type: string, format: date-time }
 
 paths:
   # ==================== ESTUDIANTE A ====================
@@ -212,11 +319,17 @@ paths:
                 token:
                   {
                     type: string,
+                    minLength: 32,
                     description: "Token de un solo uso recibido por correo",
                   }
                 password_nueva:
-                  { type: string, format: password, minLength: 12 }
-                password_confirmacion: { type: string, format: password }
+                  {
+                    type: string,
+                    format: password,
+                    minLength: 12,
+                    description: "Al menos 12 caracteres con mayúscula, minúscula, número y símbolo",
+                  }
+                password_confirmacion: { type: string, format: password, description: "Igual a password_nueva" }
       responses:
         "200":
           description: Cuenta activada; el usuario ya puede iniciar sesión
@@ -228,10 +341,32 @@ paths:
                   mensaje:
                     { type: string, example: "Cuenta activada correctamente." }
         "400":
-          description: Token inválido, usado o expirado (`ERR_TOKEN_INVALIDO`, `ERR_TOKEN_EXPIRADO`)
+          description: Token inexistente (`ERR_TOKEN_INVALIDO`)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "409":
+          description: >-
+            Enlace ya usado (`ERR_TOKEN_USADO`) o cuenta que ya no está PENDIENTE, p. ej. dada de baja con CU-06
+            (`ERR_CUENTA_NO_PENDIENTE`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "410":
+          description: Enlace expirado (`ERR_TOKEN_EXPIRADO`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "422":
+          description: Datos inválidos o contraseña fuera de la política (`ERR_POLITICA_CLAVE`, con detalle por campo)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429":
+          description: Más de 10 intentos por minuto
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorLimite" }
 
   /cuenta/recuperar:
     post:
@@ -297,19 +432,24 @@ paths:
       parameters:
         - name: buscar
           in: query
-          schema: { type: string }
+          description: Texto en nombres, apellidos, correo o código (sin distinguir mayúsculas; `%` y `_` se buscan literalmente).
+          schema: { type: string, maxLength: 100 }
         - name: estado
           in: query
           schema: { type: string, enum: [PENDIENTE, ACTIVO, INACTIVO] }
         - name: rol
           in: query
-          schema: { type: string }
+          description: Código de rol sin distinguir mayúsculas (ver Rol). Un rol inexistente devuelve la lista vacía.
+          schema: { type: string, maxLength: 40, example: DOCENTE }
         - name: page
           in: query
-          schema: { type: integer, default: 1 }
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
       responses:
         "200":
-          description: Lista paginada de usuarios
+          description: Lista paginada de usuarios, del más reciente al más antiguo
           content:
             application/json:
               schema:
@@ -324,6 +464,22 @@ paths:
                       page: { type: integer }
                       per_page: { type: integer }
                       total: { type: integer }
+                      last_page: { type: integer }
+        "401": &noAutenticado
+          description: Sin sesión (`ERR_NO_AUTENTICADO`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "403": &sinPermiso
+          description: El usuario no es ADMIN o no está ACTIVO (`ERR_SIN_PERMISO`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "422": &validacionUsuarios
+          description: Datos o filtros inválidos (`ERR_VALIDACION`, con el detalle por campo)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
     post:
       tags: [Usuarios (B)]
@@ -334,25 +490,64 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [correo, nombres, apellidos, roles]
-              properties:
-                correo: { type: string, format: email }
-                nombres: { type: string }
-                apellidos: { type: string }
-                unidad_id: { type: string, format: uuid, nullable: true }
-                roles:
-                  type: array
-                  minItems: 1
-                  items: { type: string }
+              allOf:
+                - $ref: "#/components/schemas/AltaUsuario"
+                - type: object
+                  required: [roles]
+                  properties:
+                    roles:
+                      type: array
+                      minItems: 1
+                      maxItems: 10
+                      items: { $ref: "#/components/schemas/Rol" }
+                      description: Sin repetidos; se aceptan en minúsculas.
       responses:
         "201":
           description: Usuario creado en estado PENDIENTE y activación encolada
           content:
             application/json:
               schema: { $ref: "#/components/schemas/UsuarioResumen" }
-        "409":
-          description: Correo duplicado (`ERR_CORREO_DUPLICADO`)
+        "401": *noAutenticado
+        "403": *sinPermiso
+        "409": &duplicado
+          description: Correo o código ya registrados (`ERR_CORREO_DUPLICADO`, `ERR_CODIGO_DUPLICADO`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "422":
+          description: >-
+            Datos inválidos (`ERR_VALIDACION`), rol inexistente (`ERR_ROL_INEXISTENTE`) o la unidad no es una
+            facultad activa (`ERR_UNIDAD_INEXISTENTE`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "503": &catalogosCaido
+          description: Se envió `unidad_id` y Catálogos no responde (`ERR_CATALOGOS_NO_DISPONIBLE`); no se crea la cuenta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /usuarios/{id}:
+    get:
+      tags: [Usuarios (B)]
+      summary: Consultar un usuario
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - &paramUsuarioId
+          name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Usuario
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioResumen" }
+        "401": *noAutenticado
+        "403": *sinPermiso
+        "404": &usuarioNoEncontrado
+          description: No existe (también si el id no es un UUID) (`ERR_USUARIO_NO_ENCONTRADO`)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -361,6 +556,20 @@ paths:
     post:
       tags: [Usuarios (B)]
       summary: CU-04 Carga masiva de usuarios vía CSV
+      description: |
+        Encabezado obligatorio `codigo,nombres,apellidos,correo,roles` y columna opcional `unidad_id`, en cualquier orden.
+        En `roles` se separan varios con `|` (p. ej. `DOCENTE|ESTUDIANTE`); también se acepta la columna `rol`
+        con un solo rol. Separador `,` o `;`, codificación UTF-8 (con o sin BOM) o Windows-1252. Máximo 2 MB y
+        5000 filas. Límite propio de 10 cargas por minuto.
+
+        Primero se valida el archivo completo: si algo falla (400), no se crea ninguna cuenta. Después cada fila
+        es un alta independiente con origen `CSV`; las filas inválidas se reportan en `errores` sin detener las demás.
+
+        ```
+        codigo,nombres,apellidos,correo,roles,unidad_id
+        EST-2026045,Ana Sofía,Hernández,ana@campus.edu,ESTUDIANTE,
+        DOC-104,Carlos,Rivas,carlos@campus.edu,DOCENTE|ESTUDIANTE,
+        ```
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -373,6 +582,7 @@ paths:
                 archivo:
                   type: string
                   format: binary
+                  description: Archivo .csv o .txt de texto
       responses:
         "200":
           description: Resultado del procesamiento fila por fila
@@ -380,21 +590,36 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ResultadoImportacionCsv" }
         "400":
-          description: Estructura inválida o CSV Injection detectada
+          description: >-
+            Archivo rechazado completo: encabezado inválido, codificación mezclada, sin encabezado o sin filas de
+            datos, o más de 5000 filas (`ERR_CSV_ESTRUCTURA`); o celdas que empiezan con `=`, `+`, `-` o `@`, también
+            tras espacios iniciales (`ERR_CSV_INYECCION`, con `detalle.filas`). Los demás caracteres de control se
+            reportan como error de la fila.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": *noAutenticado
+        "403": *sinPermiso
+        "422":
+          description: Falta el archivo, está vacío (0 bytes), supera 2 MB o no es texto CSV (`ERR_VALIDACION`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429":
+          description: Más de 10 cargas por minuto (o más de 120 peticiones a /usuarios)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorLimite" }
 
   /usuarios/{id}/roles:
     patch:
       tags: [Usuarios (B)]
       summary: CU-07 Actualizar roles de un usuario
+      description: >-
+        Reemplaza los roles por la lista enviada. Se registra en la bitácora y se emite `RolesUsuarioActualizados`
+        solo si hubo cambios, para que el módulo de autenticación invalide los tokens con los roles anteriores.
       security: [{ BearerAuth: [] }]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+      parameters: [*paramUsuarioId]
       requestBody:
         required: true
         content:
@@ -406,24 +631,40 @@ paths:
                 roles:
                   type: array
                   minItems: 1
-                  items: { type: string }
+                  maxItems: 10
+                  items: { $ref: "#/components/schemas/Rol" }
+                  description: Sin repetidos; se aceptan en minúsculas.
       responses:
         "200":
           description: Roles actualizados
           content:
             application/json:
               schema: { $ref: "#/components/schemas/UsuarioResumen" }
+        "401": *noAutenticado
+        "403": *sinPermiso
+        "404": *usuarioNoEncontrado
+        "409":
+          description: >-
+            No puedes quitarte tu propio rol ADMIN (`ERR_AUTO_QUITAR_ADMIN`) ni dejar el sistema sin administradores
+            activos (`ERR_ULTIMO_ADMIN`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "422":
+          description: Lista vacía o con repetidos (`ERR_VALIDACION`) o rol inexistente (`ERR_ROL_INEXISTENTE`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   /usuarios/{id}/baja:
     post:
       tags: [Usuarios (B)]
       summary: CU-06 Dar de baja usuario (pasa a INACTIVO y revoca sesiones)
+      description: >-
+        Anula los enlaces de activación y recuperación pendientes y, ya confirmada la baja, emite `UsuarioDadoDeBaja`
+        para que el módulo de autenticación revoque sesiones y tokens. Se puede dar de baja a una cuenta PENDIENTE.
       security: [{ BearerAuth: [] }]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+      parameters: [*paramUsuarioId]
       requestBody:
         required: false
         content:
@@ -431,10 +672,76 @@ paths:
             schema:
               type: object
               properties:
-                motivo: { type: string }
+                motivo: { type: string, maxLength: 500, example: Egresado }
       responses:
         "200":
           description: Usuario dado de baja
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioResumen" }
+        "401": *noAutenticado
+        "403": *sinPermiso
+        "404": *usuarioNoEncontrado
+        "409":
+          description: >-
+            Ya estaba INACTIVO (`ERR_USUARIO_INACTIVO`), es tu propia cuenta (`ERR_AUTO_BAJA`) o es el último
+            administrador activo (`ERR_ULTIMO_ADMIN`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "422": *validacionUsuarios
+
+  /integraciones/registro/estudiantes:
+    post:
+      tags: [Integracion Registro (B)]
+      summary: INT-01 Alta de estudiante desde Registro Académico
+      description: >-
+        Crea la cuenta en PENDIENTE con el rol ESTUDIANTE y origen REGISTRO, y programa el correo de activación.
+        Registro no elige roles. Es idempotente: si se reenvía la misma alta (mismo código y correo de una cuenta
+        que Registro creó), responde 200 con esa cuenta sin duplicarla ni reenviar el correo. Límite de 120
+        peticiones por minuto.
+      security: [{ RegistroKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AltaUsuario" }
+            example:
+              codigo: HM21001
+              nombres: Ana Sofía
+              apellidos: Hernández
+              correo: hm21001@campus.edu
+              unidad_id: e512111a-3255-42d7-be62-a58fd1b12e0e
+      responses:
+        "201":
+          description: Cuenta creada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstudianteRegistro" }
+        "200":
+          description: La misma alta ya se había recibido; se devuelve la cuenta existente
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstudianteRegistro" }
+        "401":
+          description: Llave ausente o inválida (`ERR_CREDENCIAL`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "409": *duplicado
+        "422":
+          description: >-
+            Datos inválidos o se enviaron `roles` (`ERR_VALIDACION`), o la unidad no es una facultad activa
+            (`ERR_UNIDAD_INEXISTENTE`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429":
+          description: Más de 120 peticiones por minuto
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorLimite" }
+        "503": *catalogosCaido
 
   # ==================== SUBGRUPO CATÁLOGOS ====================
   /catalogos/facultades:
