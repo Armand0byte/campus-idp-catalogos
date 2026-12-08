@@ -6,11 +6,38 @@ import router from "@/router";
 
 export const httpClient = axios.create({
     timeout: 15000,
+    // Necesario para que viaje la cookie HttpOnly del refresh_token (requiere CORS con credenciales)
+    withCredentials: true,
     headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
     },
 });
+
+// Cliente "limpio" (sin interceptores) para /auth/refresh: evita bucles y avisos al restaurar sesión.
+const refreshClient = axios.create({
+    timeout: 15000,
+    withCredentials: true,
+    headers: {
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest", // el backend lo exige como defensa CSRF
+    },
+});
+
+let refrescando = null; // single-flight: el refresh rota, no pueden ir dos a la vez
+export function refrescarSesion() {
+    refrescando ??= (async () => {
+        const runtime = getRuntimeConfig();
+        const { data } = await refreshClient.post("/auth/refresh", null, {
+            baseURL: runtime?.apiBaseUrl,
+        });
+        useAuthStore().setSession(data.access_token, data.usuario);
+        return data.access_token;
+    })().finally(() => {
+        refrescando = null;
+    });
+    return refrescando;
+}
 
 httpClient.interceptors.request.use((config) => {
     const runtime = getRuntimeConfig();
@@ -36,7 +63,9 @@ httpClient.interceptors.response.use(
         const toast = useToastStore();
         const status = error.response?.status;
         const mensajeApi = error.response?.data?.mensaje;
-        const esLogout = error.config?.url?.includes("/auth/logout");
+        const url = error.config?.url ?? "";
+        const esLogout = url.includes("/auth/logout");
+        const esLogin = url.includes("/auth/login");
 
         if (!error.response) {
             toast.warning(
@@ -45,7 +74,26 @@ httpClient.interceptors.response.use(
             return Promise.reject(error);
         }
 
-        if (status === 401 && !esLogout) {
+        // 401 con sesión: se intenta renovar el access_token UNA vez y se repite la petición.
+        if (
+            status === 401 &&
+            !esLogout &&
+            !esLogin &&
+            !error.config._retry &&
+            useAuthStore().accessToken
+        ) {
+            error.config._retry = true;
+            try {
+                const nuevoToken = await refrescarSesion();
+                error.config.headers.Authorization = `Bearer ${nuevoToken}`;
+                return httpClient(error.config);
+            } catch {
+                // sin refresh válido: continúa con el manejo normal de sesión expirada
+            }
+        }
+
+        // Un 401 en el propio login (credenciales malas) NO debe purgar la sesión ni el caché offline.
+        if (status === 401 && !esLogout && !esLogin) {
             const authStore = useAuthStore();
             const enLogin = router.currentRoute.value.path === "/login";
 
