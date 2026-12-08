@@ -3,6 +3,7 @@
 namespace App\Repositories;
 
 use App\Models\Rol;
+use App\Models\TokenCuenta;
 use App\Models\Usuario;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -115,6 +116,38 @@ class UsuarioRepository
         ]);
 
         return $usuario;
+    }
+
+    /**
+     * Bloquea la fila ADMIN del catálogo de roles. Las operaciones que pueden dejar al sistema sin
+     * administrador la toman primero, así se ejecutan una tras otra y siempre en el mismo orden de bloqueo
+     * (rol ADMIN → tokens → usuario), sin deadlocks.
+     */
+    public function bloquearGestionAdministradores(): void
+    {
+        Rol::whereKey('ADMIN')->lockForUpdate()->first();
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function idsAdministradoresActivos(): array
+    {
+        return Usuario::where('estado', 'ACTIVO')
+            ->whereHas('roles', fn (Builder $r) => $r->where('codigo', 'ADMIN'))
+            ->pluck('id')
+            ->all();
+    }
+
+    /**
+     * Anula los enlaces de activación y recuperación sin usar. Se llama antes de bloquear al usuario,
+     * en el mismo orden que activarCuenta() (token → usuario), para no provocar deadlocks.
+     */
+    public function invalidarTokensPendientes(string $usuarioId): int
+    {
+        return TokenCuenta::where('usuario_id', $usuarioId)
+            ->whereNull('usado_en')
+            ->update(['usado_en' => now()]);
     }
 
     /**
