@@ -35,6 +35,39 @@ Artisan::command('dev:activar-demo {correo=ana.demo@campus.edu}', function (stri
     $this->info('Correo de activación enviado a la cola ('.config('queue.default')."), destinatario: {$usuario->correo}.");
 })->purpose('Crea un usuario demo PENDIENTE y emite su correo de activación');
 
+Artisan::command('dev:admin {correo?}', function (?string $correo) {
+    if (! app()->environment('local', 'testing')) {
+        $this->error('Este comando solo se usa con APP_ENV=local.');
+
+        return 1;
+    }
+
+    $correo = strtolower(trim($correo ?? (string) config('usuarios.auth_provisional.correo')));
+
+    if (! filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+        $this->error('Indica un correo válido como argumento o en IDP_AUTH_PROVISIONAL_CORREO.');
+
+        return 1;
+    }
+
+    $usuario = Usuario::firstOrCreate(
+        ['correo' => $correo],
+        ['codigo' => 'ADM-DEV-'.random_int(1000, 9999), 'nombres' => 'Admin', 'apellidos' => 'Desarrollo']
+    );
+
+    // Si se reutiliza una cuenta que quedó PENDIENTE o dada de baja en pruebas, se reactiva.
+    $usuario->update([
+        'estado' => 'ACTIVO',
+        'activado_en' => $usuario->activado_en ?? now(),
+        'dado_baja_en' => null,
+        'dado_baja_por' => null,
+        'motivo_baja' => null,
+    ]);
+    $usuario->roles()->syncWithoutDetaching(['ADMIN']);
+
+    $this->info("Administrador de desarrollo listo: {$usuario->correo}. Úsalo con IDP_AUTH_PROVISIONAL=true y su token.");
+})->purpose('Crea (o reutiliza) un usuario ADMIN activo para probar /api/v1/usuarios sin el login de CU-01');
+
 Artisan::command('dev:activar-lote {cantidad=30}', function (int $cantidad, NotificacionCuentaService $notificaciones) {
     $lote = now()->format('His');
 
