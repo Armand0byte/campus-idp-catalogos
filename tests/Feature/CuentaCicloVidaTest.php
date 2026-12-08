@@ -24,7 +24,6 @@ class CuentaCicloVidaTest extends TestCase
             'nombres' => 'Ana',
             'apellidos' => 'Pérez',
             'correo' => 'ana@campus.edu',
-            'rol' => 'ESTUDIANTE',
             'estado' => 'PENDIENTE',
         ]);
 
@@ -62,7 +61,6 @@ class CuentaCicloVidaTest extends TestCase
             'nombres' => 'Luis',
             'apellidos' => 'Gómez',
             'correo' => 'luis@campus.edu',
-            'rol' => 'ESTUDIANTE',
             'estado' => 'PENDIENTE',
         ]);
 
@@ -104,7 +102,6 @@ class CuentaCicloVidaTest extends TestCase
             'apellidos' => 'Ruiz',
             'correo' => 'marta@campus.edu',
             'password' => Hash::make('ClaveInicial#2026'),
-            'rol' => 'DOCENTE',
             'estado' => 'ACTIVO',
         ]);
 
@@ -133,7 +130,6 @@ class CuentaCicloVidaTest extends TestCase
             'apellidos' => 'Díaz',
             'correo' => 'rosa@campus.edu',
             'password' => Hash::make('ClaveVieja#2026'),
-            'rol' => 'DOCENTE',
             'estado' => 'ACTIVO',
         ]);
 

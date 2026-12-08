@@ -122,6 +122,7 @@ class CuentaCicloVidaController extends Controller
             'ERR_TOKEN_USADO' => 'Este enlace ya fue utilizado anteriormente.',
             'ERR_TOKEN_EXPIRADO' => 'El enlace ha expirado. Solicita uno nuevo.',
             'ERR_CUENTA_INACTIVA' => 'La cuenta no se encuentra activa.',
+            'ERR_CUENTA_NO_PENDIENTE' => 'Esta cuenta ya no puede activarse. Contacta al administrador.',
         ];
 
         $codigo = $e->getMessage();
