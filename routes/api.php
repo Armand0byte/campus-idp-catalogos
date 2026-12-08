@@ -3,9 +3,11 @@
 use App\Http\Controllers\Api\V1\CuentaCicloVidaController;
 use App\Http\Controllers\Api\V1\CatalogoController;
 use App\Http\Controllers\Api\V1\ImportacionUsuariosController;
+use App\Http\Controllers\Api\V1\IntegracionRegistroController;
 use App\Http\Controllers\Api\V1\UsuarioController;
 use App\Http\Middleware\AutorizarAdministradorIdp;
 use App\Http\Middleware\AutorizarConsultaCatalogos;
+use App\Http\Middleware\AutorizarIntegracionRegistro;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/cuenta')->group(function () {
@@ -24,6 +26,12 @@ Route::prefix('v1/usuarios')->middleware([AutorizarAdministradorIdp::class, 'thr
     Route::get('/{id}', [UsuarioController::class, 'mostrar']);
     Route::patch('/{id}/roles', [UsuarioController::class, 'actualizarRoles']);
     Route::post('/{id}/baja', [UsuarioController::class, 'darDeBaja']);
+});
+
+// INT-01: Registro Académico da de alta estudiantes con su propia llave (nunca con sesión de usuario).
+// El límite va antes que la llave para frenar también los intentos con llaves inválidas (por IP).
+Route::prefix('v1/integraciones/registro')->middleware(['throttle:120,1,registro', AutorizarIntegracionRegistro::class])->group(function () {
+    Route::post('/estudiantes', [IntegracionRegistroController::class, 'altaEstudiante']);
 });
 
 Route::prefix('v1/catalogos')->middleware(AutorizarConsultaCatalogos::class)->group(function () {

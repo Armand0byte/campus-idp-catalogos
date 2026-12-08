@@ -13,6 +13,19 @@ return [
     ],
 
     /*
+     * INT-01: hashes SHA-256 de las llaves con las que Registro Académico da de alta estudiantes.
+     * Se generan con `php artisan usuarios:llave-registro`. Varias llaves separadas por comas.
+     */
+    'integraciones' => [
+        'registro' => [
+            'llaves_sha256' => array_values(array_filter(array_map(
+                'trim',
+                explode(',', (string) env('INTEGRACION_REGISTRO_LLAVES_SHA256', ''))
+            ))),
+        ],
+    ],
+
+    /*
      * INT-04: de dónde se obtienen las facultades para validar `unidad_id`.
      * LOCAL usa el módulo de Catálogos de esta misma aplicación; HTTP consume su API (docs/catalogos.md).
      */

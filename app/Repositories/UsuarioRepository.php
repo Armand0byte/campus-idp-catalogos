@@ -29,6 +29,11 @@ class UsuarioRepository
         return $query->first();
     }
 
+    public function buscarPorCodigo(string $codigo): ?Usuario
+    {
+        return Usuario::with('roles')->where('codigo', self::normalizarCodigo($codigo))->first();
+    }
+
     public function existeCorreo(string $correo, ?string $excluirId = null): bool
     {
         return Usuario::whereRaw('LOWER(correo) = ?', [self::normalizarCorreo($correo)])
