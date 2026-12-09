@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\AutenticaConJwt;
 use Tests\TestCase;
 
 /**
@@ -18,7 +19,7 @@ use Tests\TestCase;
  */
 class IntegracionRegistroTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, AutenticaConJwt;
 
     private const LLAVE = 'llave-ficticia-de-registro-para-pruebas';
 
@@ -127,7 +128,7 @@ class IntegracionRegistroTest extends TestCase
 
         // Sesión de administrador sin llave: withHeader() persiste entre peticiones, así que se quita.
         $this->withoutHeader('X-API-Key')
-            ->actingAs($admin)
+            ->actuarComo($admin)
             ->postJson(self::RUTA, $this->estudiante())
             ->assertStatus(401);
         $this->assertFalse(Usuario::where('codigo', 'HM21001')->exists());

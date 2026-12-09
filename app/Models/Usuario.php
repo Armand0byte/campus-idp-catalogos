@@ -48,6 +48,23 @@ class Usuario extends Authenticatable
         return $this->roles->pluck('codigo')->sort()->values()->all();
     }
 
+    /**
+     * El rol de mayor privilegio (Rol::JERARQUIA), o null si no tiene roles. Lo usan el JWT y la PWA,
+     * que manejan un solo `rol`; la lista completa va en `roles`.
+     */
+    public function rolPrincipal(): ?string
+    {
+        $codigos = $this->codigosRoles();
+
+        foreach (Rol::JERARQUIA as $rol) {
+            if (in_array($rol, $codigos, true)) {
+                return $rol;
+            }
+        }
+
+        return $codigos[0] ?? null;
+    }
+
     public function tieneRol(string $codigo): bool
     {
         return $this->roles->contains('codigo', strtoupper($codigo));

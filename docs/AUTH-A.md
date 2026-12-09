@@ -2,12 +2,14 @@
 
 ## 1. Dependencias y llaves
 ```bash
-composer require firebase/php-jwt:^6
+composer install          # firebase/php-jwt ya está en composer.json
 mkdir -p storage/oidc && cd storage/oidc
 openssl genrsa -out private.pem 3072
 openssl rsa -in private.pem -pubout -out public.pem && chmod 600 private.pem
-# añadir /storage/oidc/ al .gitignore  (NUNCA subir private.pem)
+# /storage/oidc/ ya está en .gitignore (NUNCA subir private.pem)
 ```
+En Windows, si `openssl_pkey_new()` falla con «Cannot get key», define `OPENSSL_CONF` con la ruta de
+`extras\ssl\openssl.cnf` de tu PHP (por ejemplo `C:\php\extras\ssl\openssl.cnf`). Lo usan las pruebas.
 
 ## 2. Archivos
 - Copiar el contenido del zip respetando rutas. **Reemplazan** archivos existentes:
@@ -61,11 +63,13 @@ php artisan test --filter=AuthTest
 ```
 
 ## 5. Para el equipo
-- **B**: proteger sus rutas con `->middleware(['jwt', 'rol:ADMIN'])`. Al dar de baja (CU-06) o cambiar roles (CU-07)
-  llamar `app(TokenService::class)->revocarTodosDeUsuario($usuario->id)` (la baja ya corta el acceso por el
-  chequeo de `estado`, pero esto cierra también los refresh).
-- **B**: `docs/openapi.yaml` usa `ADMIN_IDP` y la PWA exige `ADMIN`. Se unificó con `config/oidc.php → rol_alias`;
-  decidan un valor y eliminen el alias.
+- **B** (integrado): `/api/v1/usuarios` usa `['jwt', 'rol:ADMIN']`. Al dar de baja (CU-06) o cambiar roles (CU-07),
+  B despacha `UsuarioDadoDeBaja` / `RolesUsuarioActualizados`, y los listeners `RevocarSesionesAlDarDeBaja` y
+  `RevocarSesionesAlCambiarRoles` llaman a `TokenService::revocarTodosDeUsuario()`.
+- **Roles N:M** (CU-07): un usuario puede tener varios roles (tabla `usuario_rol`; ya no existe `usuarios.rol`).
+  El JWT y `/auth/me` llevan `roles` (todos) y `rol` (el de mayor privilegio: ADMIN > SOPORTE > DOCENTE >
+  ESTUDIANTE, en `Rol::JERARQUIA`). `rol:X` acepta si X está entre sus roles. Se usa `ADMIN`; el alias
+  `ADMIN_IDP` se eliminó.
 - **C**: `CuentaCicloVidaService::restablecerClave()` ya despacha `ContrasenaRestablecida`; el listener
   `RevocarSesionesAlRestablecerClave` (A) hace la revocación. No hay que tocar su servicio.
   Verifiquen el nombre de la propiedad pública del evento (el listener es tolerante).

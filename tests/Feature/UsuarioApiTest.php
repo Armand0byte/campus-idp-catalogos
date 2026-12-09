@@ -12,11 +12,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Tests\Concerns\AutenticaConJwt;
 use Tests\TestCase;
 
 class UsuarioApiTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, AutenticaConJwt;
 
     private Usuario $admin;
 
@@ -62,32 +63,30 @@ class UsuarioApiTest extends TestCase
             ->assertJsonPath('error_code', 'ERR_NO_AUTENTICADO');
     }
 
-    public function test_usuario_sin_rol_admin_o_inactivo_responde_403(): void
+    public function test_usuario_sin_rol_admin_responde_403_y_cuenta_inactiva_401(): void
     {
-        $this->actingAs($this->usuario('docente@campus.edu', ['DOCENTE']))
+        $this->actuarComo($this->usuario('docente@campus.edu', ['DOCENTE']))
             ->getJson('/api/v1/usuarios')
             ->assertStatus(403)
             ->assertJsonPath('error_code', 'ERR_SIN_PERMISO');
 
-        $this->actingAs($this->usuario('exadmin@campus.edu', ['ADMIN'], 'INACTIVO'))
+        $this->actuarComo($this->usuario('exadmin@campus.edu', ['ADMIN'], 'INACTIVO'))
             ->getJson('/api/v1/usuarios')
-            ->assertStatus(403);
+            ->assertStatus(401)
+            ->assertJsonPath('error_code', 'ERR_CUENTA_NO_ACTIVA');
     }
 
-    public function test_token_provisional_solo_funciona_habilitado_y_en_local_o_testing(): void
+    public function test_token_invalido_responde_401_y_admin_con_varios_roles_entra(): void
     {
-        config(['usuarios.auth_provisional' => [
-            'habilitado' => true,
-            'token' => $token = Str::random(48),
-            'correo' => 'ADMIN@campus.edu',
-        ]]);
+        $this->withToken('no-es-un-jwt')
+            ->getJson('/api/v1/usuarios')
+            ->assertStatus(401)
+            ->assertJsonPath('error_code', 'ERR_TOKEN_INVALIDO');
 
-        $this->withToken('otro-token')->getJson('/api/v1/usuarios')->assertStatus(401);
-        $this->withToken($token)->getJson('/api/v1/usuarios')->assertOk();
-
-        $this->app['env'] = 'production';
-        $this->app['auth']->forgetGuards();
-        $this->withToken($token)->getJson('/api/v1/usuarios')->assertStatus(401);
+        // El permiso se evalúa con todos sus roles, no solo con el principal.
+        $this->actuarComo($this->usuario('docente.admin@campus.edu', ['DOCENTE', 'ADMIN']))
+            ->getJson('/api/v1/usuarios')
+            ->assertOk();
     }
 
     // ---------- Listado ----------
@@ -97,7 +96,7 @@ class UsuarioApiTest extends TestCase
         $this->usuario('carlos@campus.edu', ['DOCENTE']);
         $this->usuario('diego@campus.edu', ['ESTUDIANTE'], 'INACTIVO');
 
-        $this->actingAs($this->admin)
+        $this->actuarComo($this->admin)
             ->getJson('/api/v1/usuarios?rol=docente&per_page=5')
             ->assertOk()
             ->assertJsonCount(1, 'data')
@@ -115,7 +114,7 @@ class UsuarioApiTest extends TestCase
 
     public function test_muestra_un_usuario_o_responde_404(): void
     {
-        $this->actingAs($this->admin)
+        $this->actuarComo($this->admin)
             ->getJson("/api/v1/usuarios/{$this->admin->id}")
             ->assertOk()
             ->assertJsonPath('id', $this->admin->id)
@@ -131,7 +130,7 @@ class UsuarioApiTest extends TestCase
 
     public function test_alta_responde_201_con_usuario_resumen_y_encola_activacion(): void
     {
-        $respuesta = $this->actingAs($this->admin)
+        $respuesta = $this->actuarComo($this->admin)
             ->postJson('/api/v1/usuarios', $this->alta(['roles' => ['estudiante', 'DOCENTE']]))
             ->assertStatus(201)
             ->assertJsonPath('estado', 'PENDIENTE')
@@ -147,7 +146,7 @@ class UsuarioApiTest extends TestCase
 
     public function test_alta_valida_datos_y_rechaza_duplicados(): void
     {
-        $this->actingAs($this->admin);
+        $this->actuarComo($this->admin);
 
         $this->postJson('/api/v1/usuarios', $this->alta(['correo' => 'no-es-correo', 'roles' => [], 'codigo' => '=1+1']))
             ->assertStatus(422)
@@ -170,7 +169,7 @@ class UsuarioApiTest extends TestCase
     {
         $usuario = $this->usuario('luis@campus.edu');
 
-        $this->actingAs($this->admin)
+        $this->actuarComo($this->admin)
             ->patchJson("/api/v1/usuarios/{$usuario->id}/roles", ['roles' => ['DOCENTE']])
             ->assertOk()
             ->assertJsonPath('roles', ['DOCENTE']);
@@ -190,7 +189,7 @@ class UsuarioApiTest extends TestCase
     {
         $usuario = $this->usuario('baja@campus.edu');
 
-        $this->actingAs($this->admin)
+        $this->actuarComo($this->admin)
             ->postJson("/api/v1/usuarios/{$usuario->id}/baja", ['motivo' => 'Egresado'])
             ->assertOk()
             ->assertJsonPath('estado', 'INACTIVO')

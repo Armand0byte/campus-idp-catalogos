@@ -39,6 +39,23 @@ class UnidadesAcademicasService
     }
 
     /**
+     * Facultades activas para elegir la unidad de un usuario en la PWA, ordenadas por nombre.
+     * La PWA no puede consultar Catálogos directamente: su llave solo vive en el servidor.
+     *
+     * @return list<array{id: string, codigo: string, nombre: string}>
+     */
+    public function listar(): array
+    {
+        $lista = [];
+        foreach ($this->facultades() as $id => $facultad) {
+            $lista[] = ['id' => $id, ...$facultad];
+        }
+        usort($lista, fn (array $a, array $b) => strcmp($a['nombre'], $b['nombre']));
+
+        return $lista;
+    }
+
+    /**
      * @return array<string, array{codigo: string, nombre: string}>
      */
     private function facultades(): array

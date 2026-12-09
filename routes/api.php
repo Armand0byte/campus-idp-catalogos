@@ -6,7 +6,6 @@ use App\Http\Controllers\Api\V1\CatalogoController;
 use App\Http\Controllers\Api\V1\ImportacionUsuariosController;
 use App\Http\Controllers\Api\V1\IntegracionRegistroController;
 use App\Http\Controllers\Api\V1\UsuarioController;
-use App\Http\Middleware\AutorizarAdministradorIdp;
 use App\Http\Middleware\AutorizarConsultaCatalogos;
 use App\Http\Middleware\AutorizarIntegracionRegistro;
 use Illuminate\Support\Facades\Route;
@@ -31,10 +30,12 @@ Route::prefix('v1/cuenta')->group(function () {
     Route::post('/restablecer', [CuentaCicloVidaController::class, 'restablecer'])->middleware('throttle:10,1');
 });
 
-// Gestión de usuarios (Estudiante B). Los ids inválidos llegan al servicio y responden 404 con el formato del contrato.
-Route::prefix('v1/usuarios')->middleware([AutorizarAdministradorIdp::class, 'throttle:120,1'])->group(function () {
+// --- Estudiante B: gestión de usuarios (solo ADMIN, con el JWT de CU-01) ---
+// Los ids inválidos llegan al servicio y responden 404 con el formato del contrato.
+Route::prefix('v1/usuarios')->middleware(['jwt', 'rol:ADMIN', 'throttle:120,1'])->group(function () {
     Route::get('/', [UsuarioController::class, 'listar']);
     Route::post('/', [UsuarioController::class, 'crear']);
+    Route::get('/unidades', [UsuarioController::class, 'unidades']); // Antes de /{id}
     Route::post('/importaciones', [ImportacionUsuariosController::class, 'importar'])
         ->middleware('throttle:10,1,importaciones'); // Prefijo propio: no comparte contador con el límite del grupo
     Route::get('/{id}', [UsuarioController::class, 'mostrar']);

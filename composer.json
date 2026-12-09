@@ -9,10 +9,11 @@
     ],
     "license": "MIT",
     "require": {
+        "php": "~8.4.0 || ~8.5.0",
         "ext-pdo_pgsql": "*",
+        "firebase/php-jwt": "^7.3",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
-        "php": "~8.4.0 || ~8.5.0",
         "predis/predis": "^3.0"
     },
     "require-dev": {

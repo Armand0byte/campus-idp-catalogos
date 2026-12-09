@@ -11,6 +11,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Tests\Concerns\AutenticaConJwt;
 use Tests\TestCase;
 
 /**
@@ -18,7 +19,7 @@ use Tests\TestCase;
  */
 class UnidadAcademicaTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, AutenticaConJwt;
 
     private const URL = 'https://catalogos.test/api/v1/catalogos';
 
@@ -32,7 +33,7 @@ class UnidadAcademicaTest extends TestCase
             'codigo' => 'ADM-1', 'nombres' => 'Laura', 'apellidos' => 'Mendoza', 'correo' => 'admin@campus.edu',
         ], ['ADMIN']);
         $this->admin->update(['estado' => 'ACTIVO']);
-        $this->actingAs($this->admin);
+        $this->actuarComo($this->admin);
     }
 
     private function alta(?string $unidadId, string $correo = 'ana@campus.edu'): array
@@ -74,6 +75,32 @@ class UnidadAcademicaTest extends TestCase
             ->assertJsonPath('error_code', 'ERR_UNIDAD_INEXISTENTE');
 
         $this->postJson('/api/v1/usuarios', $this->alta(null, 'pedro@campus.edu'))->assertStatus(201);
+    }
+
+    public function test_lista_las_facultades_activas_para_el_formulario_de_la_pwa(): void
+    {
+        Facultad::create(['codigo' => 'FMA', 'nombre' => 'Medicina', 'estado' => 'ACTIVO']);
+        $fia = Facultad::create(['codigo' => 'FIA', 'nombre' => 'Ingeniería y Arquitectura', 'estado' => 'ACTIVO']);
+        Facultad::create(['codigo' => 'FX', 'nombre' => 'Facultad cerrada', 'estado' => 'INACTIVO']);
+
+        $this->getJson('/api/v1/usuarios/unidades')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0', ['id' => $fia->id, 'codigo' => 'FIA', 'nombre' => 'Ingeniería y Arquitectura'])
+            ->assertJsonPath('data.1.codigo', 'FMA');
+
+        // Solo administradores
+        $this->withoutToken()->getJson('/api/v1/usuarios/unidades')->assertStatus(401);
+    }
+
+    public function test_listar_unidades_con_catalogos_caido_responde_503(): void
+    {
+        $this->usarCatalogosHttp();
+        Http::fake(['*' => Http::response([], 500)]);
+
+        $this->getJson('/api/v1/usuarios/unidades')
+            ->assertStatus(503)
+            ->assertJsonPath('error_code', 'ERR_CATALOGOS_NO_DISPONIBLE');
     }
 
     // ---------- Cliente HTTP ----------
