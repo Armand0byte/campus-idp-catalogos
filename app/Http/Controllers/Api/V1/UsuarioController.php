@@ -38,6 +38,18 @@ class UsuarioController extends Controller
     }
 
     /**
+     * Catálogo de roles para las casillas del formulario y el filtro del listado.
+     */
+    public function roles(): JsonResponse
+    {
+        return response()->json([
+            'data' => $this->service->catalogoRoles()
+                ->map(fn ($rol) => $rol->only(['codigo', 'nombre', 'ambito', 'descripcion']))
+                ->values(),
+        ]);
+    }
+
+    /**
      * INT-04: facultades activas para el selector de unidad del formulario de alta.
      */
     public function unidades(UnidadesAcademicasService $unidades): JsonResponse

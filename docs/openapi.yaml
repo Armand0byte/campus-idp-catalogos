@@ -120,7 +120,30 @@ components:
 
     Rol:
       type: string
-      enum: [ADMIN, SOPORTE, DOCENTE, ESTUDIANTE]
+      maxLength: 40
+      description: >-
+        Código de un rol del catálogo (GET /usuarios/roles). Institucionales, compartidos por todas las aplicaciones:
+        ADMIN (administra el IdP), VICEDECANO, DIRECTOR_ESCUELA, JEFE_DEPARTAMENTO, DOCENTE, EMPLEADO, EGRESADO,
+        ESTUDIANTE. Propios de la aplicación de cada grupo, con su prefijo: G02_ADMIN, G02_ENCARGADO,
+        G04_DIRECTOR_BIBLIOTECA, G04_BIBLIOTECARIO, G05_COLECTOR_GENERAL, G05_COLECTOR, G06_ADMIN,
+        G06_COORDINADOR_TG, G07_ADMIN_MENSAJERIA, G08_ADMIN_SISTEMA. Solo ADMIN da acceso a la gestión de usuarios.
+      example: DOCENTE
+
+    RolCatalogo:
+      type: object
+      required: [codigo, nombre, ambito]
+      properties:
+        codigo: { $ref: "#/components/schemas/Rol" }
+        nombre:
+          type: string
+          example: Bibliotecario
+        ambito:
+          type: string
+          description: INSTITUCIONAL o el grupo dueño del rol (G02, G04...).
+          example: G04
+        descripcion:
+          type: string
+          nullable: true
 
     AltaUsuario:
       type: object
@@ -536,6 +559,28 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /usuarios/roles:
+    get:
+      tags: [Usuarios (B)]
+      summary: Catálogo de roles que se pueden asignar
+      description: >-
+        Primero los institucionales y luego los de cada grupo; dentro de cada ámbito, de mayor a menor privilegio.
+        Ese orden define también el `rol` principal del JWT cuando un usuario tiene varios roles.
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200":
+          description: Roles del catálogo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/RolCatalogo" }
+        "401": *noAutenticado
+        "403": *sinPermiso
 
   /usuarios/unidades:
     get:

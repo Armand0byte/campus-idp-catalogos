@@ -82,14 +82,14 @@ class UsuarioRepositoryTest extends TestCase
             'codigo' => 'DOC-1', 'nombres' => 'Luis', 'apellidos' => 'Gómez', 'correo' => 'luis@campus.edu',
         ], ['ESTUDIANTE', 'DOCENTE'], self::ADMIN);
 
-        $cambios = $this->repo->sincronizarRoles($usuario, ['DOCENTE', 'SOPORTE'], self::OTRO_ADMIN);
+        $cambios = $this->repo->sincronizarRoles($usuario, ['DOCENTE', 'EMPLEADO'], self::OTRO_ADMIN);
 
-        $this->assertSame(['agregados' => ['SOPORTE'], 'quitados' => ['ESTUDIANTE']], $cambios);
-        $this->assertSame(['DOCENTE', 'SOPORTE'], $usuario->codigosRoles());
+        $this->assertSame(['agregados' => ['EMPLEADO'], 'quitados' => ['ESTUDIANTE']], $cambios);
+        $this->assertSame(['DOCENTE', 'EMPLEADO'], $usuario->codigosRoles());
 
         $pivotes = $usuario->roles->keyBy('codigo');
         $this->assertSame(self::ADMIN, $pivotes['DOCENTE']->pivot->asignado_por);
-        $this->assertSame(self::OTRO_ADMIN, $pivotes['SOPORTE']->pivot->asignado_por);
+        $this->assertSame(self::OTRO_ADMIN, $pivotes['EMPLEADO']->pivot->asignado_por);
     }
 
     public function test_da_de_baja_con_motivo_y_autor(): void

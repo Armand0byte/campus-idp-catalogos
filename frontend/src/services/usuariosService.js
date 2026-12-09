@@ -3,13 +3,29 @@ import { usuariosMock } from "@/services/mocks/usuariosMock";
 
 const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === "true";
 
-/** Roles del IdP de mayor a menor privilegio (igual que Rol::JERARQUIA en el backend). */
-export const ROLES = [
-    { codigo: "ADMIN", nombre: "Administrador" },
-    { codigo: "SOPORTE", nombre: "Soporte técnico" },
-    { codigo: "DOCENTE", nombre: "Docente" },
-    { codigo: "ESTUDIANTE", nombre: "Estudiante" },
-];
+/** Título de un grupo de roles: los institucionales o los de la aplicación de un grupo (G02 → "Grupo 2"). */
+export function nombreAmbito(ambito) {
+    if (ambito === "INSTITUCIONAL") return "Institucionales";
+    const grupo = /^G(\d+)$/.exec(ambito || "");
+    return grupo ? `Grupo ${Number(grupo[1])}` : ambito;
+}
+
+/** Agrupa el catálogo de roles (la API ya lo devuelve ordenado) → [{ ambito, titulo, roles[] }] */
+export function agruparRoles(roles) {
+    const grupos = [];
+    for (const rol of roles) {
+        let grupo = grupos.find((g) => g.ambito === rol.ambito);
+        if (!grupo) {
+            grupo = { ambito: rol.ambito, titulo: nombreAmbito(rol.ambito), roles: [] };
+            grupos.push(grupo);
+        }
+        grupo.roles.push(rol);
+    }
+    return grupos;
+}
+
+// El catálogo casi nunca cambia: se pide una vez por sesión de la PWA.
+let catalogoRoles = null;
 
 /**
  * Errores por campo de una respuesta 422 (`detalle` del contrato) en el formato { campo: "mensaje" }.
@@ -81,6 +97,19 @@ export const usuariosService = {
         if (USE_MOCKS) return usuariosMock.reenviarActivacion(id);
         const { data } = await httpClient.post(`/usuarios/${encodeURIComponent(id)}/activacion`);
         return data;
+    },
+
+    /** GET /usuarios/roles → [{ codigo, nombre, ambito, descripcion }] (institucionales primero) */
+    roles() {
+        if (USE_MOCKS) return usuariosMock.roles();
+        catalogoRoles ??= httpClient
+            .get("/usuarios/roles")
+            .then(({ data }) => data.data || [])
+            .catch((err) => {
+                catalogoRoles = null; // se reintenta en la próxima pantalla
+                throw err;
+            });
+        return catalogoRoles;
     },
 
     /** INT-04. GET /usuarios/unidades → [{ id, codigo, nombre }] (facultades activas) */
