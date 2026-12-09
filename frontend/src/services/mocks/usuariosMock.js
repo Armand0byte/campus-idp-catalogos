@@ -119,6 +119,15 @@ export const usuariosMock = {
         return { ...u };
     },
 
+    async reenviarActivacion(id) {
+        await delay(250);
+        const u = buscar(id);
+        if (u.estado !== "PENDIENTE") {
+            throw errorApi(409, "ERR_USUARIO_NO_PENDIENTE", "Solo se puede reenviar la activación a cuentas en estado PENDIENTE.");
+        }
+        return { ...u, mensaje: "Se envió un nuevo enlace de activación; el anterior dejó de ser válido." };
+    },
+
     async unidades() {
         await delay(150);
         return unidadesDb.map((f) => ({ ...f }));

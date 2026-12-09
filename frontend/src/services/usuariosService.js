@@ -50,7 +50,10 @@ export const usuariosService = {
         return data;
     },
 
-    /** CU-04. POST /usuarios { codigo, nombres, apellidos, correo, roles[], unidad_id? } → 201 UsuarioResumen */
+    /**
+     * CU-04. POST /usuarios { codigo, nombres, apellidos, correo, roles[], unidad_id? } → 201 UsuarioResumen.
+     * Si el correo de activación no salió, la respuesta trae además `aviso` (la cuenta sí se creó).
+     */
     async crear({ codigo, nombres, apellidos, correo, roles, unidad_id = null }) {
         const payload = { codigo, nombres, apellidos, correo, roles, unidad_id: unidad_id || null };
         if (USE_MOCKS) return usuariosMock.crear(payload);
@@ -70,6 +73,13 @@ export const usuariosService = {
         const cuerpo = motivo.trim() ? { motivo: motivo.trim() } : {};
         if (USE_MOCKS) return usuariosMock.darDeBaja(id, cuerpo.motivo);
         const { data } = await httpClient.post(`/usuarios/${encodeURIComponent(id)}/baja`, cuerpo);
+        return data;
+    },
+
+    /** CU-04. POST /usuarios/{id}/activacion → UsuarioResumen + mensaje (solo cuentas PENDIENTE) */
+    async reenviarActivacion(id) {
+        if (USE_MOCKS) return usuariosMock.reenviarActivacion(id);
+        const { data } = await httpClient.post(`/usuarios/${encodeURIComponent(id)}/activacion`);
         return data;
     },
 
