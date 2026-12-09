@@ -824,6 +824,83 @@ paths:
         "401": *credencialCatalogos
         "422": *filtrosCatalogos
 
+  /catalogos/unidades:
+    get:
+      tags: [Catalogos (Subgrupo 2)]
+      summary: Listar unidades organizativas activas
+      security: [{ CatalogosKey: [] }]
+      parameters:
+        - *paramPagina
+        - *paramPorPagina
+        - name: tipo
+          in: query
+          schema: { type: string, maxLength: 40, example: ESCUELA }
+        - name: unidad_padre_id
+          in: query
+          description: UUID de la unidad superior para listar sus unidades hijas.
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Unidades activas y metadatos de paginación
+          content:
+            application/json:
+              example:
+                data: [{ id: "7b037a62-20f8-43df-a48d-e53c73269d58", codigo: EISI, nombre: Escuela de Ingeniería de Sistemas Informáticos, tipo: ESCUELA, unidad_padre_id: "e512111a-3255-42d7-be62-a58fd1b12e0e", estado: ACTIVO }]
+                meta: { pagina: 1, por_pagina: 25, ultima_pagina: 1, total: 1 }
+        "401": *credencialCatalogos
+        "422": *filtrosCatalogos
+
+  /catalogos/carreras:
+    get:
+      tags: [Catalogos (Subgrupo 2)]
+      summary: Listar carreras activas
+      security: [{ CatalogosKey: [] }]
+      parameters:
+        - *paramPagina
+        - *paramPorPagina
+        - name: unidad_id
+          in: query
+          description: UUID de una unidad organizativa para filtrar sus carreras asociadas.
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Carreras activas y metadatos de paginación
+          content:
+            application/json:
+              example:
+                data: [{ id: "66bc575e-0bdf-4998-99bc-8cb8576087fd", codigo: I00515, nombre: Ingeniería de Sistemas Informáticos, estado: ACTIVO }]
+                meta: { pagina: 1, por_pagina: 25, ultima_pagina: 1, total: 1 }
+        "401": *credencialCatalogos
+        "422": *filtrosCatalogos
+
+  /catalogos/carreras/{id}/planes:
+    get:
+      tags: [Catalogos (Subgrupo 2)]
+      summary: Listar planes asociados a una carrera
+      security: [{ CatalogosKey: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - *paramPagina
+        - *paramPorPagina
+      responses:
+        "200":
+          description: Planes de estudio y metadatos de paginación
+          content:
+            application/json:
+              example:
+                data: [{ plan_id: 4124, carrera_id: "66bc575e-0bdf-4998-99bc-8cb8576087fd", codigo_carrera: I00515, carrera: Ingeniería de Sistemas Informáticos, anio: "2025", modalidad: PR, grado: GRADO, tipo_titulo: Ingeniería, calidad: B - Con advertencias, advertencias: "UV de obligatorias: 176 de 200 declaradas" }]
+                meta: { pagina: 1, por_pagina: 25, ultima_pagina: 1, total: 1 }
+        "401": *credencialCatalogos
+        "404":
+          description: Carrera inexistente o inactiva
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "422": *filtrosCatalogos
+
   /catalogos/escuelas/{codigo}/plan:
     get:
       tags: [Catalogos (Subgrupo 2)]

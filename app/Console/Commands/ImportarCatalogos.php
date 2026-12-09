@@ -36,16 +36,45 @@ class ImportarCatalogos extends Command
 
             DB::transaction(function () use ($catalogo): void {
                 $facultades = [];
+                $unidadesFacultad = [];
                 foreach ($catalogo['planes'] as $plan) {
                     $nombre = $plan['facultad'];
                     $facultad = $facultades[$nombre] ??= Facultad::firstOrCreate(
                         ['codigo' => strtoupper(Str::slug($nombre))],
                         ['nombre' => $nombre, 'estado' => 'ACTIVO'],
                     );
+                    $codigoFacultad = $facultad->codigo;
+                    if (! isset($unidadesFacultad[$codigoFacultad])) {
+                        DB::table('unidades_organizativas')->upsert([[
+                            'id' => (string) Str::uuid(),
+                            'codigo' => $codigoFacultad,
+                            'nombre' => $facultad->nombre,
+                            'tipo' => 'FACULTAD',
+                            'estado' => $facultad->estado,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]], ['tipo', 'codigo'], ['nombre', 'estado', 'updated_at']);
+                        $unidadesFacultad[$codigoFacultad] = DB::table('unidades_organizativas')
+                            ->where('tipo', 'FACULTAD')->where('codigo', $codigoFacultad)->value('id');
+                    }
 
                     $id = $plan['id'];
+                    $codigoCarrera = $plan['codigo_carrera'];
+                    DB::table('carreras')->upsert([[
+                        'id' => (string) Str::uuid(),
+                        'codigo' => $codigoCarrera,
+                        'nombre' => $plan['carrera'],
+                        'estado' => 'ACTIVO',
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]], ['codigo'], ['nombre', 'estado', 'updated_at']);
+                    $carreraId = DB::table('carreras')->where('codigo', $codigoCarrera)->value('id');
                     unset($plan['id'], $plan['facultad']);
-                    DB::table('planes_estudio')->updateOrInsert(['id' => $id], ['facultad_id' => $facultad->id, ...$plan]);
+                    DB::table('planes_estudio')->updateOrInsert(['id' => $id], [
+                        'facultad_id' => $facultad->id,
+                        'carrera_id' => $carreraId,
+                        ...$plan,
+                    ]);
                 }
 
                 foreach (array_chunk(array_column($catalogo['planes'], 'id'), 500) as $planes) {
@@ -53,6 +82,22 @@ class ImportarCatalogos extends Command
                 }
                 foreach (array_chunk($catalogo['materias'], 500) as $materias) {
                     DB::table('materias_plan')->insert($materias);
+                }
+
+                foreach (DB::table('escuelas')->whereIn('plan_id', array_column($catalogo['planes'], 'id'))->get() as $escuela) {
+                    $unidadId = DB::table('unidades_organizativas')
+                        ->where('tipo', 'ESCUELA')->where('codigo', $escuela->codigo)->value('id');
+                    $carreraId = DB::table('planes_estudio')->where('id', $escuela->plan_id)->value('carrera_id');
+                    if ($unidadId === null || $carreraId === null) {
+                        continue;
+                    }
+
+                    DB::table('carrera_unidades')->insertOrIgnore([
+                        'carrera_id' => $carreraId,
+                        'unidad_id' => $unidadId,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
                 }
             }, 3);
         } catch (JsonException|InvalidArgumentException $error) {
@@ -76,8 +121,9 @@ class ImportarCatalogos extends Command
         $planes = [];
         foreach ($catalogo['planes'] as $plan) {
             $id = $plan['id'] ?? null;
-            if (! is_int($id) || $id < 1 || isset($planes[$id]) || empty($plan['facultad'])) {
-                throw new InvalidArgumentException('Los planes requieren ID positivo único y facultad.');
+            if (! is_int($id) || $id < 1 || isset($planes[$id]) || empty($plan['facultad'])
+                || empty($plan['codigo_carrera']) || empty($plan['carrera'])) {
+                throw new InvalidArgumentException('Los planes requieren ID positivo único, facultad y carrera identificable.');
             }
             $planes[$id] = true;
         }
