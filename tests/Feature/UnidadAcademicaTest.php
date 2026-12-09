@@ -77,6 +77,32 @@ class UnidadAcademicaTest extends TestCase
         $this->postJson('/api/v1/usuarios', $this->alta(null, 'pedro@campus.edu'))->assertStatus(201);
     }
 
+    public function test_lista_las_facultades_activas_para_el_formulario_de_la_pwa(): void
+    {
+        Facultad::create(['codigo' => 'FMA', 'nombre' => 'Medicina', 'estado' => 'ACTIVO']);
+        $fia = Facultad::create(['codigo' => 'FIA', 'nombre' => 'Ingeniería y Arquitectura', 'estado' => 'ACTIVO']);
+        Facultad::create(['codigo' => 'FX', 'nombre' => 'Facultad cerrada', 'estado' => 'INACTIVO']);
+
+        $this->getJson('/api/v1/usuarios/unidades')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0', ['id' => $fia->id, 'codigo' => 'FIA', 'nombre' => 'Ingeniería y Arquitectura'])
+            ->assertJsonPath('data.1.codigo', 'FMA');
+
+        // Solo administradores
+        $this->withoutToken()->getJson('/api/v1/usuarios/unidades')->assertStatus(401);
+    }
+
+    public function test_listar_unidades_con_catalogos_caido_responde_503(): void
+    {
+        $this->usarCatalogosHttp();
+        Http::fake(['*' => Http::response([], 500)]);
+
+        $this->getJson('/api/v1/usuarios/unidades')
+            ->assertStatus(503)
+            ->assertJsonPath('error_code', 'ERR_CATALOGOS_NO_DISPONIBLE');
+    }
+
     // ---------- Cliente HTTP ----------
 
     public function test_cliente_http_recorre_las_paginas_envia_la_llave_y_usa_cache(): void

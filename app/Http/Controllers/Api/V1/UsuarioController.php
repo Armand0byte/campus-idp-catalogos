@@ -8,6 +8,7 @@ use App\Http\Requests\Usuarios\AltaUsuarioRequest;
 use App\Http\Requests\Usuarios\BajaUsuarioRequest;
 use App\Http\Requests\Usuarios\ListarUsuariosRequest;
 use App\Http\Resources\UsuarioResource;
+use App\Services\UnidadesAcademicasService;
 use App\Services\UsuarioService;
 use App\Support\ActorBitacora;
 use Illuminate\Http\JsonResponse;
@@ -33,6 +34,14 @@ class UsuarioController extends Controller
                 'last_page' => $pagina->lastPage(),
             ],
         ]);
+    }
+
+    /**
+     * INT-04: facultades activas para el selector de unidad del formulario de alta.
+     */
+    public function unidades(UnidadesAcademicasService $unidades): JsonResponse
+    {
+        return response()->json(['data' => $unidades->listar()]);
     }
 
     public function mostrar(string $id): UsuarioResource
