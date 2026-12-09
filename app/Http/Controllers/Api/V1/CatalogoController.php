@@ -12,6 +12,11 @@ use Illuminate\Support\Facades\Validator;
 
 class CatalogoController extends Controller
 {
+    private const PAGINACION = [
+        'pagina' => ['sometimes', 'integer', 'min:1', 'max:100000'],
+        'por_pagina' => ['sometimes', 'integer', 'min:1', 'max:100'],
+    ];
+
     private const FILTROS = [
         'ciclo' => ['sometimes', 'in:par,impar,todos'],
         'pagina' => ['sometimes', 'integer', 'min:1', 'max:100000'],
@@ -19,6 +24,54 @@ class CatalogoController extends Controller
     ];
 
     public function __construct(private readonly CatalogoAcademico $catalogo) {}
+
+    public function unidades(Request $request): JsonResponse
+    {
+        $filtros = Validator::make($request->query(), self::PAGINACION + [
+            'tipo' => ['sometimes', 'string', 'min:1', 'max:40'],
+            'unidad_padre_id' => ['sometimes', 'uuid'],
+        ]);
+        if ($filtros->fails()) {
+            return $this->errorFiltros($filtros->errors()->toArray());
+        }
+
+        $params = $filtros->validated();
+        $unidades = $this->catalogo->unidades($params['tipo'] ?? null, $params['unidad_padre_id'] ?? null);
+
+        return response()->json($this->pagina($unidades, $params));
+    }
+
+    public function carreras(Request $request): JsonResponse
+    {
+        $filtros = Validator::make($request->query(), self::PAGINACION + [
+            'unidad_id' => ['sometimes', 'uuid'],
+        ]);
+        if ($filtros->fails()) {
+            return $this->errorFiltros($filtros->errors()->toArray());
+        }
+
+        $params = $filtros->validated();
+        $carreras = $this->catalogo->carreras($params['unidad_id'] ?? null);
+
+        return response()->json($this->pagina($carreras, $params));
+    }
+
+    public function planesDeCarrera(Request $request, string $id): JsonResponse
+    {
+        if (! $this->catalogo->carreraExiste($id)) {
+            return response()->json([
+                'error_code' => 'ERR_CARRERA_NO_ENCONTRADA',
+                'mensaje' => 'No se encontró una carrera activa con ese identificador.',
+            ], 404);
+        }
+
+        $filtros = Validator::make($request->query(), self::PAGINACION);
+        if ($filtros->fails()) {
+            return $this->errorFiltros($filtros->errors()->toArray());
+        }
+
+        return response()->json($this->pagina($this->catalogo->planesDeCarrera($id), $filtros->validated()));
+    }
 
     public function facultades(Request $request): JsonResponse
     {
