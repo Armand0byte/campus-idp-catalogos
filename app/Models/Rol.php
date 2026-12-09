@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Rol extends Model
 {
+    /** De mayor a menor privilegio. Define el rol principal de un usuario con varios roles. */
+    public const JERARQUIA = ['ADMIN', 'SOPORTE', 'DOCENTE', 'ESTUDIANTE'];
+
     protected $table = 'roles';
 
     protected $primaryKey = 'codigo';

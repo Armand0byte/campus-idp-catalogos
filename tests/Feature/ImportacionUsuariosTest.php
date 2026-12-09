@@ -14,11 +14,12 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
+use Tests\Concerns\AutenticaConJwt;
 use Tests\TestCase;
 
 class ImportacionUsuariosTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, AutenticaConJwt;
 
     private Usuario $admin;
 
@@ -34,7 +35,7 @@ class ImportacionUsuariosTest extends TestCase
 
     private function importar(string $contenido, string $nombre = 'usuarios.csv'): TestResponse
     {
-        return $this->actingAs($this->admin)->post(
+        return $this->actuarComo($this->admin)->post(
             '/api/v1/usuarios/importaciones',
             ['archivo' => UploadedFile::fake()->createWithContent($nombre, $contenido)],
             ['Accept' => 'application/json'],
@@ -194,7 +195,7 @@ class ImportacionUsuariosTest extends TestCase
 
     public function test_navegar_por_el_listado_no_consume_el_limite_de_importaciones(): void
     {
-        $this->actingAs($this->admin);
+        $this->actuarComo($this->admin);
         for ($i = 0; $i < 15; $i++) {
             $this->getJson('/api/v1/usuarios')->assertOk();
         }
@@ -204,7 +205,7 @@ class ImportacionUsuariosTest extends TestCase
 
     public function test_valida_el_archivo_adjunto_y_el_permiso(): void
     {
-        $this->actingAs($this->admin)
+        $this->actuarComo($this->admin)
             ->postJson('/api/v1/usuarios/importaciones', [])
             ->assertStatus(422)
             ->assertJsonPath('error_code', 'ERR_VALIDACION');
@@ -216,7 +217,7 @@ class ImportacionUsuariosTest extends TestCase
         ], ['DOCENTE']);
         $docente->update(['estado' => 'ACTIVO']);
 
-        $this->actingAs($docente)
+        $this->actuarComo($docente)
             ->post('/api/v1/usuarios/importaciones', ['archivo' => UploadedFile::fake()->createWithContent('u.csv', "a\n")], ['Accept' => 'application/json'])
             ->assertStatus(403);
     }

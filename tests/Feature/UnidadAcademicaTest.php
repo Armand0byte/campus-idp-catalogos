@@ -11,6 +11,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Tests\Concerns\AutenticaConJwt;
 use Tests\TestCase;
 
 /**
@@ -18,7 +19,7 @@ use Tests\TestCase;
  */
 class UnidadAcademicaTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, AutenticaConJwt;
 
     private const URL = 'https://catalogos.test/api/v1/catalogos';
 
@@ -32,7 +33,7 @@ class UnidadAcademicaTest extends TestCase
             'codigo' => 'ADM-1', 'nombres' => 'Laura', 'apellidos' => 'Mendoza', 'correo' => 'admin@campus.edu',
         ], ['ADMIN']);
         $this->admin->update(['estado' => 'ACTIVO']);
-        $this->actingAs($this->admin);
+        $this->actuarComo($this->admin);
     }
 
     private function alta(?string $unidadId, string $correo = 'ana@campus.edu'): array

@@ -11,7 +11,4 @@ return [
     'code_ttl'         => 60,
     'refresh_cookie'   => 'refresh_token',
     'refresh_path'     => '/api/v1/auth',
-    // openapi.yaml usa "ADMIN_IDP" y el router de la PWA exige "ADMIN": se unifica aquí.
-    // Acordar con B el valor definitivo y borrar el alias si ya no hace falta.
-    'rol_alias'        => ['ADMIN_IDP' => 'ADMIN'],
 ];
