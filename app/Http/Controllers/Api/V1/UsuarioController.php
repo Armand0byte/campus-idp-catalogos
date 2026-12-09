@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exceptions\ActivacionNoEnviadaException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Usuarios\ActualizarRolesRequest;
 use App\Http\Requests\Usuarios\AltaUsuarioRequest;
@@ -53,19 +54,41 @@ class UsuarioController extends Controller
     {
         $datos = $request->validated();
 
-        $usuario = $this->service->darDeAlta(
-            [
-                'codigo' => $datos['codigo'],
-                'nombres' => $datos['nombres'],
-                'apellidos' => $datos['apellidos'],
-                'correo' => $datos['correo'],
-                'unidad_id' => $datos['unidad_id'] ?? null,
-            ],
-            $datos['roles'],
-            $this->actor($request),
-        );
+        try {
+            $usuario = $this->service->darDeAlta(
+                [
+                    'codigo' => $datos['codigo'],
+                    'nombres' => $datos['nombres'],
+                    'apellidos' => $datos['apellidos'],
+                    'correo' => $datos['correo'],
+                    'unidad_id' => $datos['unidad_id'] ?? null,
+                ],
+                $datos['roles'],
+                $this->actor($request),
+            );
+        } catch (ActivacionNoEnviadaException $e) {
+            // La cuenta existe: 201 igualmente, con el aviso para reenviar la activación. Se arma a mano porque
+            // additional() envolvería el recurso en `data`, y UsuarioResumen va en la raíz.
+            return response()->json([
+                ...(new UsuarioResource($e->usuario))->resolve($request),
+                'aviso' => $e->getMessage(),
+            ], 201);
+        }
 
         return (new UsuarioResource($usuario))->response()->setStatusCode(201);
+    }
+
+    /**
+     * CU-04: reenvía el enlace de activación a una cuenta PENDIENTE.
+     */
+    public function reenviarActivacion(Request $request, string $id): JsonResponse
+    {
+        $usuario = $this->service->reenviarActivacion($id, $this->actor($request));
+
+        return response()->json([
+            ...(new UsuarioResource($usuario))->resolve($request),
+            'mensaje' => 'Se envió un nuevo enlace de activación; el anterior dejó de ser válido.',
+        ]);
     }
 
     public function actualizarRoles(ActualizarRolesRequest $request, string $id): UsuarioResource

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exceptions\ActivacionNoEnviadaException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Integraciones\AltaEstudianteRegistroRequest;
 use App\Http\Resources\EstudianteRegistroResource;
@@ -23,16 +24,21 @@ class IntegracionRegistroController extends Controller
     {
         $datos = $request->validated();
 
-        [$usuario, $creado] = $this->service->altaEstudiante(
-            [
-                'codigo' => $datos['codigo'],
-                'nombres' => $datos['nombres'],
-                'apellidos' => $datos['apellidos'],
-                'correo' => $datos['correo'],
-                'unidad_id' => $datos['unidad_id'] ?? null,
-            ],
-            ActorBitacora::integracion('REGISTRO', $request),
-        );
+        try {
+            [$usuario, $creado] = $this->service->altaEstudiante(
+                [
+                    'codigo' => $datos['codigo'],
+                    'nombres' => $datos['nombres'],
+                    'apellidos' => $datos['apellidos'],
+                    'correo' => $datos['correo'],
+                    'unidad_id' => $datos['unidad_id'] ?? null,
+                ],
+                ActorBitacora::integracion('REGISTRO', $request),
+            );
+        } catch (ActivacionNoEnviadaException $e) {
+            // La cuenta se creó; el correo lo reenvía un administrador desde la PWA.
+            return (new EstudianteRegistroResource($e->usuario))->response()->setStatusCode(201);
+        }
 
         return (new EstudianteRegistroResource($usuario))->response()->setStatusCode($creado ? 201 : 200);
     }
