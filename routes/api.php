@@ -41,6 +41,8 @@ Route::prefix('v1/usuarios')->middleware(['jwt', 'rol:ADMIN', 'throttle:120,1'])
     Route::get('/{id}', [UsuarioController::class, 'mostrar']);
     Route::patch('/{id}/roles', [UsuarioController::class, 'actualizarRoles']);
     Route::post('/{id}/baja', [UsuarioController::class, 'darDeBaja']);
+    Route::post('/{id}/activacion', [UsuarioController::class, 'reenviarActivacion'])
+        ->middleware('throttle:20,1,reenvios'); // Cada reenvío manda un correo
 });
 
 // INT-01: Registro Académico da de alta estudiantes con su propia llave (nunca con sesión de usuario).

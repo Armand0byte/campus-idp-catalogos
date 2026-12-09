@@ -84,6 +84,10 @@
                                     class="action-link">
                                     Roles
                                 </RouterLink>
+                                <button v-if="u.estado === 'PENDIENTE'" type="button" class="action-btn action-reenviar"
+                                    :disabled="!network.isOnline || reenviandoId === u.id" @click="reenviar(u)">
+                                    {{ reenviandoId === u.id ? "Enviando..." : "Reenviar activación" }}
+                                </button>
                                 <button v-if="u.id !== usuarioActualId" type="button" class="action-btn action-danger"
                                     :disabled="!network.isOnline" @click="abrirBaja(u)">
                                     Dar de baja
@@ -171,6 +175,23 @@ watch(() => filtros.buscar, () => {
     clearTimeout(temporizador);
     temporizador = setTimeout(() => cargarUsuarios(1), 350);
 });
+
+// ---------- CU-04 Reenviar activación ----------
+const reenviandoId = ref(null);
+
+async function reenviar(usuario) {
+    reenviandoId.value = usuario.id;
+    error.value = "";
+    aviso.value = "";
+    try {
+        const res = await usuariosService.reenviarActivacion(usuario.id);
+        aviso.value = `${res.mensaje || "Se envió un nuevo enlace de activación."} (${usuario.correo})`;
+    } catch (err) {
+        error.value = err.response?.data?.mensaje || "No se pudo reenviar la activación.";
+    } finally {
+        reenviandoId.value = null;
+    }
+}
 
 // ---------- CU-06 Baja ----------
 const enBaja = ref(null);
@@ -309,6 +330,10 @@ onMounted(() => cargarUsuarios(1));
 
 .action-danger:hover:not(:disabled) {
     color: #b91c1c;
+}
+
+.action-reenviar {
+    margin-right: 0.85rem;
 }
 
 .action-btn:disabled {
