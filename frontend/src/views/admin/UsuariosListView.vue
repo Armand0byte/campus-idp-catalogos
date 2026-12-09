@@ -24,7 +24,9 @@
 
             <select v-model="filtros.rol" aria-label="Filtrar por rol" @change="cargarUsuarios(1)">
                 <option value="">Todos los roles</option>
-                <option v-for="r in ROLES" :key="r.codigo" :value="r.codigo">{{ r.nombre }}</option>
+                <optgroup v-for="g in gruposRoles" :key="g.ambito" :label="g.titulo">
+                    <option v-for="r in g.roles" :key="r.codigo" :value="r.codigo">{{ r.nombre }}</option>
+                </optgroup>
             </select>
 
             <select v-model="filtros.estado" aria-label="Filtrar por estado" @change="cargarUsuarios(1)">
@@ -130,7 +132,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
-import { ROLES, usuariosService } from "@/services/usuariosService";
+import { agruparRoles, usuariosService } from "@/services/usuariosService";
 import { useAuthStore } from "@/stores/authStore";
 import { useNetworkStore } from "@/stores/networkStore";
 
@@ -143,6 +145,7 @@ const meta = ref({ total: 0, page: 1, per_page: 10, last_page: 1 });
 const cargando = ref(false);
 const error = ref("");
 const aviso = ref("");
+const gruposRoles = ref([]);
 
 const filtros = reactive({
     buscar: "",
@@ -231,7 +234,11 @@ function claseEstado(estado) {
     return "badge-inactivo";
 }
 
-onMounted(() => cargarUsuarios(1));
+onMounted(() => {
+    cargarUsuarios(1);
+    // Si falla, el filtro queda solo con "Todos los roles"; la lista funciona igual.
+    usuariosService.roles().then((roles) => (gruposRoles.value = agruparRoles(roles))).catch(() => {});
+});
 </script>
 
 <style scoped>

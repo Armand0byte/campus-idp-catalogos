@@ -121,7 +121,7 @@ class AuthTest extends TestCase
 
     public function test_rbac_devuelve_403_si_el_rol_no_corresponde(): void
     {
-        Route::middleware(['api', 'jwt', 'rol:SOPORTE'])->get('/api/_rbac', fn () => ['ok' => true]);
+        Route::middleware(['api', 'jwt', 'rol:DOCENTE'])->get('/api/_rbac', fn () => ['ok' => true]);
         $this->usuario('ACTIVO', 'ESTUDIANTE');
         $t = $this->entrar()->json('access_token');
         $this->withToken($t)->getJson('/api/_rbac')->assertStatus(403)->assertJsonPath('error_code', 'ERR_SIN_PERMISO');

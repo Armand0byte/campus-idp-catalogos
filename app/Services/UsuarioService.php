@@ -6,11 +6,13 @@ use App\Events\RolesUsuarioActualizados;
 use App\Events\UsuarioDadoDeBaja;
 use App\Exceptions\ActivacionNoEnviadaException;
 use App\Exceptions\GestionUsuarioException;
+use App\Models\Rol;
 use App\Models\Usuario;
 use App\Repositories\BitacoraRepository;
 use App\Repositories\UsuarioRepository;
 use App\Support\ActorBitacora;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -38,6 +40,14 @@ class UsuarioService
     public function listar(array $filtros): LengthAwarePaginator
     {
         return $this->usuarios->paginar($filtros);
+    }
+
+    /**
+     * @return Collection<int, Rol>
+     */
+    public function catalogoRoles(): Collection
+    {
+        return $this->usuarios->catalogoRoles();
     }
 
     public function obtener(string $id): Usuario
@@ -157,7 +167,7 @@ class UsuarioService
             if ($usuario->estado === 'INACTIVO') {
                 throw GestionUsuarioException::yaInactivo();
             }
-            if ($usuario->estado === 'ACTIVO' && $usuario->tieneRol('ADMIN')) {
+            if ($usuario->estado === 'ACTIVO' && $usuario->tieneRol(Rol::ADMIN)) {
                 $this->asegurarOtroAdministrador($usuario);
             }
 
@@ -191,7 +201,7 @@ class UsuarioService
             $this->usuarios->bloquearGestionAdministradores();
             $usuario = $this->usuarios->buscarPorId($id, bloquear: true) ?? throw GestionUsuarioException::noEncontrado();
 
-            $pierdeAdmin = $usuario->tieneRol('ADMIN') && ! in_array('ADMIN', $roles, true);
+            $pierdeAdmin = $usuario->tieneRol(Rol::ADMIN) && ! in_array(Rol::ADMIN, $roles, true);
 
             if ($pierdeAdmin && $actor->usuarioId() === $usuario->id) {
                 throw GestionUsuarioException::autoQuitarAdmin();

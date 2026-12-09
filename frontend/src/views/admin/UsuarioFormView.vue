@@ -87,10 +87,18 @@
 
                 <fieldset v-if="!esEdicion || usuario" class="roles-group" :disabled="guardando || !network.isOnline">
                     <legend>Roles</legend>
-                    <label v-for="r in ROLES" :key="r.codigo" class="rol-opcion">
-                        <input v-model="form.roles" type="checkbox" :value="r.codigo" />
-                        {{ r.nombre }}
-                    </label>
+                    <p v-if="errorRoles" class="field-error">{{ errorRoles }}</p>
+                    <p v-else-if="!gruposRoles.length" class="muted">Cargando roles...</p>
+                    <div v-for="g in gruposRoles" :key="g.ambito" class="roles-ambito">
+                        <span class="ambito-titulo">{{ g.titulo }}</span>
+                        <div class="roles-opciones">
+                            <label v-for="r in g.roles" :key="r.codigo" class="rol-opcion"
+                                :title="r.descripcion || r.codigo">
+                                <input v-model="form.roles" type="checkbox" :value="r.codigo" />
+                                {{ r.nombre }}
+                            </label>
+                        </div>
+                    </div>
                     <small v-if="errores.roles" class="field-error">{{ errores.roles }}</small>
                     <small v-else-if="esUsuarioActual" class="muted">
                         No puedes quitarte tu propio rol de administrador.
@@ -118,7 +126,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ROLES, erroresPorCampo, usuariosService } from "@/services/usuariosService";
+import { agruparRoles, erroresPorCampo, usuariosService } from "@/services/usuariosService";
 import { useAuthStore } from "@/stores/authStore";
 import { useNetworkStore } from "@/stores/networkStore";
 
@@ -138,6 +146,8 @@ const errores = ref({});
 const usuario = ref(null);
 const unidades = ref([]);
 const avisoUnidades = ref("");
+const gruposRoles = ref([]);
+const errorRoles = ref("");
 
 const form = reactive({
     codigo: "",
@@ -180,7 +190,18 @@ async function cargarUsuario() {
     }
 }
 
-onMounted(() => (esEdicion.value ? cargarUsuario() : cargarUnidades()));
+async function cargarRoles() {
+    try {
+        gruposRoles.value = agruparRoles(await usuariosService.roles());
+    } catch {
+        errorRoles.value = "No se pudo cargar la lista de roles. Recarga la página para intentarlo de nuevo.";
+    }
+}
+
+onMounted(() => {
+    cargarRoles();
+    esEdicion.value ? cargarUsuario() : cargarUnidades();
+});
 
 async function guardar() {
     if (!formularioValido.value) return;
@@ -292,8 +313,28 @@ async function guardar() {
     padding: 0.75rem 1rem;
     margin: 0.5rem 0 0;
     display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.roles-ambito + .roles-ambito {
+    border-top: 1px solid var(--color-border);
+    padding-top: 0.6rem;
+}
+
+.ambito-titulo {
+    display: block;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-muted);
+    margin-bottom: 0.35rem;
+}
+
+.roles-opciones {
+    display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem 1.25rem;
+    gap: 0.4rem 1.25rem;
 }
 
 .roles-group legend {
