@@ -3,6 +3,8 @@
         <div class="modal-card">
             <h3>{{ titulo }}</h3>
             <p class="muted">{{ mensaje }}</p>
+            <!-- Contenido opcional, p. ej. un campo de motivo -->
+            <slot />
             <div class="modal-actions">
                 <button type="button" class="btn" @click="$emit('cancelar')" :disabled="cargando">
                     Cancelar

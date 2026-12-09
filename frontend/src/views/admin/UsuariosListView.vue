@@ -4,7 +4,7 @@
             <div>
                 <h1>Usuarios institucionales</h1>
                 <p class="muted">
-                    Administra cuentas, roles y estados de acceso.
+                    Administra cuentas, roles y bajas.
                 </p>
             </div>
             <div class="header-actions">
@@ -20,16 +20,14 @@
 
         <div class="card filters-bar">
             <input v-model="filtros.buscar" type="search" placeholder="Buscar por nombre, correo o código..."
-                @input="cargarUsuarios(1)" />
+                aria-label="Buscar usuarios" maxlength="100" />
 
-            <select v-model="filtros.rol" @change="cargarUsuarios(1)">
+            <select v-model="filtros.rol" aria-label="Filtrar por rol" @change="cargarUsuarios(1)">
                 <option value="">Todos los roles</option>
-                <option value="ADMIN">ADMIN</option>
-                <option value="DOCENTE">DOCENTE</option>
-                <option value="ESTUDIANTE">ESTUDIANTE</option>
+                <option v-for="r in ROLES" :key="r.codigo" :value="r.codigo">{{ r.nombre }}</option>
             </select>
 
-            <select v-model="filtros.estado" @change="cargarUsuarios(1)">
+            <select v-model="filtros.estado" aria-label="Filtrar por estado" @change="cargarUsuarios(1)">
                 <option value="">Todos los estados</option>
                 <option value="ACTIVO">ACTIVO</option>
                 <option value="PENDIENTE">PENDIENTE</option>
@@ -55,7 +53,7 @@
                     <tr>
                         <th>Código</th>
                         <th>Usuario</th>
-                        <th>Rol</th>
+                        <th>Roles</th>
                         <th>Estado</th>
                         <th class="col-actions">Acciones</th>
                     </tr>
@@ -72,26 +70,26 @@
                             </div>
                         </td>
                         <td>
-                            <span class="badge badge-rol">{{ u.rol }}</span>
+                            <span v-for="rol in u.roles" :key="rol" class="badge badge-rol">{{ rol }}</span>
                         </td>
                         <td>
-                            <span class="badge" :class="claseEstado(u.estado)">{{ u.estado }}</span>
+                            <span class="badge" :class="claseEstado(u.estado)"
+                                :title="u.estado === 'INACTIVO' && u.motivo_baja ? `Motivo: ${u.motivo_baja}` : null">
+                                {{ u.estado }}
+                            </span>
                         </td>
                         <td class="col-actions">
-                            <RouterLink :to="{
-                                name: 'usuarios-editar',
-                                params: { id: u.id },
-                            }" class="action-link">
-                                Editar
-                            </RouterLink>
-                            <button v-if="u.estado !== 'PENDIENTE'" type="button" class="action-btn" :disabled="!network.isOnline || procesandoId === u.id
-                                " @click="alternarEstado(u)">
-                                {{
-                                    u.estado === "ACTIVO"
-                                        ? "Desactivar"
-                                        : "Activar"
-                                }}
-                            </button>
+                            <template v-if="u.estado !== 'INACTIVO'">
+                                <RouterLink :to="{ name: 'usuarios-editar', params: { id: u.id } }"
+                                    class="action-link">
+                                    Roles
+                                </RouterLink>
+                                <button v-if="u.id !== usuarioActualId" type="button" class="action-btn action-danger"
+                                    :disabled="!network.isOnline" @click="abrirBaja(u)">
+                                    Dar de baja
+                                </button>
+                            </template>
+                            <span v-else class="muted">Dado de baja</span>
                         </td>
                     </tr>
                 </tbody>
@@ -99,10 +97,7 @@
 
             <footer v-if="meta.last_page > 1" class="pagination">
                 <span class="muted">
-                    Página {{ meta.page }} de {{ meta.last_page }} ({{
-                        meta.total
-                    }}
-                    registros)
+                    Página {{ meta.page }} de {{ meta.last_page }} ({{ meta.total }} registros)
                 </span>
                 <div class="pagination-btns">
                     <button type="button" class="btn-secondary" :disabled="meta.page <= 1"
@@ -116,20 +111,32 @@
                 </div>
             </footer>
         </div>
+
+        <!-- CU-06: confirmación de baja con motivo opcional -->
+        <ConfirmModal :abierto="Boolean(enBaja)" titulo="Dar de baja"
+            :mensaje="enBaja ? `La cuenta de ${enBaja.nombres} ${enBaja.apellidos} pasará a INACTIVO y se cerrarán sus sesiones. Esta acción no se puede deshacer desde aquí.` : ''"
+            texto-confirmar="Dar de baja" :cargando="procesando" @cancelar="cerrarBaja" @confirmar="confirmarBaja">
+            <label class="motivo-label" for="motivo-baja">Motivo (opcional)</label>
+            <textarea id="motivo-baja" v-model="motivoBaja" rows="3" maxlength="500"
+                placeholder="Ej. Egresado, retiro voluntario..." :disabled="procesando"></textarea>
+        </ConfirmModal>
     </section>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from "vue";
-import { usuariosService } from "@/services/usuariosService";
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import ConfirmModal from "@/components/ConfirmModal.vue";
+import { ROLES, usuariosService } from "@/services/usuariosService";
+import { useAuthStore } from "@/stores/authStore";
 import { useNetworkStore } from "@/stores/networkStore";
 
 const network = useNetworkStore();
+const auth = useAuthStore();
+const usuarioActualId = computed(() => auth.usuario?.id ?? null);
 
 const usuarios = ref([]);
 const meta = ref({ total: 0, page: 1, per_page: 10, last_page: 1 });
 const cargando = ref(false);
-const procesandoId = ref(null);
 const error = ref("");
 const aviso = ref("");
 
@@ -139,52 +146,61 @@ const filtros = reactive({
     estado: "",
 });
 
+let ultimaConsulta = 0;
+
 async function cargarUsuarios(page = 1) {
+    const consulta = ++ultimaConsulta;
     cargando.value = true;
     error.value = "";
     try {
-        const res = await usuariosService.listar({
-            buscar: filtros.buscar,
-            rol: filtros.rol,
-            estado: filtros.estado,
-            page,
-            per_page: 10,
-        });
+        const res = await usuariosService.listar({ ...filtros, page, per_page: 10 });
+        if (consulta !== ultimaConsulta) return; // llegó una respuesta más nueva
         usuarios.value = res.data || [];
-        meta.value = res.meta || {
-            total: usuarios.value.length,
-            page: 1,
-            per_page: 10,
-            last_page: 1,
-        };
+        meta.value = res.meta || { total: usuarios.value.length, page: 1, per_page: 10, last_page: 1 };
     } catch (err) {
-        error.value =
-            err.response?.data?.mensaje ||
-            "No se pudo cargar la lista de usuarios.";
+        if (consulta !== ultimaConsulta) return;
+        error.value = err.response?.data?.mensaje || "No se pudo cargar la lista de usuarios.";
     } finally {
-        cargando.value = false;
+        if (consulta === ultimaConsulta) cargando.value = false;
     }
 }
 
-async function alternarEstado(usuario) {
-    const nuevoEstado = usuario.estado === "ACTIVO" ? "INACTIVO" : "ACTIVO";
-    procesandoId.value = usuario.id;
-    error.value = "";
-    aviso.value = "";
+// La búsqueda espera a que el usuario deje de escribir para no consultar en cada tecla.
+let temporizador = null;
+watch(() => filtros.buscar, () => {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(() => cargarUsuarios(1), 350);
+});
 
+// ---------- CU-06 Baja ----------
+const enBaja = ref(null);
+const motivoBaja = ref("");
+const procesando = ref(false);
+
+function abrirBaja(usuario) {
+    enBaja.value = usuario;
+    motivoBaja.value = "";
+    aviso.value = "";
+    error.value = "";
+}
+
+function cerrarBaja() {
+    if (!procesando.value) enBaja.value = null;
+}
+
+async function confirmarBaja() {
+    const usuario = enBaja.value;
+    procesando.value = true;
     try {
-        const res = await usuariosService.cambiarEstado(
-            usuario.id,
-            nuevoEstado,
-        );
-        usuario.estado = nuevoEstado;
-        aviso.value = res.mensaje || `Usuario actualizado a ${nuevoEstado}.`;
+        const actualizado = await usuariosService.darDeBaja(usuario.id, motivoBaja.value);
+        Object.assign(usuario, actualizado);
+        aviso.value = `${usuario.nombres} ${usuario.apellidos} fue dado de baja.`;
+        enBaja.value = null;
     } catch (err) {
-        error.value =
-            err.response?.data?.mensaje ||
-            "No se pudo cambiar el estado del usuario.";
+        error.value = err.response?.data?.mensaje || "No se pudo dar de baja al usuario.";
+        enBaja.value = null;
     } finally {
-        procesandoId.value = null;
+        procesando.value = false;
     }
 }
 
@@ -291,6 +307,10 @@ onMounted(() => cargarUsuarios(1));
     text-decoration: underline;
 }
 
+.action-danger:hover:not(:disabled) {
+    color: #b91c1c;
+}
+
 .action-btn:disabled {
     opacity: 0.45;
     cursor: not-allowed;
@@ -307,6 +327,7 @@ onMounted(() => cargarUsuarios(1));
 .badge-rol {
     background: #e0e7ff;
     color: #3730a3;
+    margin: 0 0.25rem 0.25rem 0;
 }
 
 .badge-activo {
@@ -369,6 +390,23 @@ onMounted(() => cargarUsuarios(1));
 .pagination-btns {
     display: flex;
     gap: 0.5rem;
+}
+
+.motivo-label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-top: 0.75rem;
+}
+
+textarea {
+    width: 100%;
+    margin-top: 0.35rem;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.45rem;
+    font: inherit;
+    resize: vertical;
 }
 
 @media (max-width: 720px) {

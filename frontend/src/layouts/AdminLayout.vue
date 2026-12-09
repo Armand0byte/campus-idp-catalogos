@@ -64,8 +64,9 @@ const usuarioActual = computed(() => {
     );
 });
 
+// Mismos roles que exigen las rutas (router) y la API (/usuarios: solo ADMIN).
 const itemsMenu = [
-    { label: "Usuarios", to: "/app/usuarios", roles: ["ADMIN", "SOPORTE"] },
+    { label: "Usuarios", to: "/app/usuarios", roles: ["ADMIN"] },
     { label: "Nuevo usuario", to: "/app/usuarios/nuevo", roles: ["ADMIN"] },
     {
         label: "Importación CSV",
@@ -74,8 +75,9 @@ const itemsMenu = [
     },
 ];
 
+// Un usuario puede tener varios roles (CU-07): basta con que uno coincida.
 const menuVisible = computed(() =>
-    itemsMenu.filter((item) => item.roles.includes(usuarioActual.value.rol)),
+    itemsMenu.filter((item) => item.roles.some((rol) => auth.roles.includes(rol))),
 );
 
 async function cerrarSesion() {
