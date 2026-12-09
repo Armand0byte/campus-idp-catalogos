@@ -529,6 +529,34 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
 
+  /usuarios/unidades:
+    get:
+      tags: [Usuarios (B)]
+      summary: INT-04 Facultades activas para elegir la unidad de un usuario
+      description: >-
+        Lista para el selector del formulario de alta de la PWA, ordenada por nombre. Sale del cliente de
+        Catálogos del servidor (la llave de Catálogos nunca llega al navegador) y se guarda en caché unos minutos.
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200":
+          description: Facultades activas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        codigo: { type: string, example: FIA }
+                        nombre: { type: string, example: Facultad de Ingeniería y Arquitectura }
+        "401": *noAutenticado
+        "403": *sinPermiso
+        "503": *catalogosCaido
+
   /usuarios/{id}:
     get:
       tags: [Usuarios (B)]
