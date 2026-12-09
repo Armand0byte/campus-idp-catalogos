@@ -17,7 +17,7 @@ class TokenService
     private ?string $priv = null;
     private ?string $pub = null;
 
-    /** Rol principal: el de mayor privilegio (ADMIN > SOPORTE > DOCENTE > ESTUDIANTE). Lo usa la PWA. */
+    /** Rol principal: el de mayor privilegio según `roles.prioridad` (ADMIN primero). Lo usa la PWA. */
     public function rol(Usuario $u): string
     {
         return $u->rolPrincipal() ?? '';

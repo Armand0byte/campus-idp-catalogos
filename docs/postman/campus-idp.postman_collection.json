@@ -1,0 +1,415 @@
+{
+  "info": {
+    "name": "Campus IdP - API de identidad",
+    "description": "Pruebas de la API de identidad (docs/openapi.yaml). Selecciona un entorno (local o VPN), ejecuta primero '1. Autenticación / Login' y el token se guarda solo en {{access_token}}. Guía: docs/INTEGRACION-GRUPOS.md",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Toda respuesta de la API es JSON, también los errores ({ error_code, mensaje, detalle }).",
+          "if (pm.response.code !== 204) {",
+          "    pm.test('La respuesta es JSON', () => pm.response.to.be.json);",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Autenticación",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Devuelve access_token y usuario', () => {",
+                  "    pm.expect(r.access_token).to.be.a('string');",
+                  "    pm.expect(r.token_type).to.eql('Bearer');",
+                  "    pm.expect(r.usuario.roles).to.be.an('array');",
+                  "});",
+                  "pm.environment.set('access_token', r.access_token);",
+                  "pm.environment.set('usuario_actual_id', r.usuario.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"{{correo}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+            "description": "CU-01. Devuelve el access token (JWT RS256, 15 min) y deja el refresh token en una cookie HttpOnly."
+          }
+        },
+        {
+          "name": "Mi perfil (validar token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Devuelve el usuario con sus roles', () => {",
+                  "    const u = pm.response.json().usuario;",
+                  "    pm.expect(u).to.have.property('id');",
+                  "    pm.expect(u).to.have.property('rol');",
+                  "    pm.expect(u.roles).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] },
+            "description": "Lo que usan los otros grupos para saber quién es el usuario de un token: 200 con el usuario o 401 si el token expiró, fue revocado o la cuenta ya no está activa."
+          }
+        },
+        {
+          "name": "Renovar token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.environment.set('access_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "url": { "raw": "{{baseUrl}}/auth/refresh", "host": ["{{baseUrl}}"], "path": ["auth", "refresh"] },
+            "description": "Usa la cookie refresh_token que Postman guardó en el Login. Rota la cookie y devuelve un access token nuevo."
+          }
+        },
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));",
+                  "pm.environment.unset('access_token');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/auth/logout", "host": ["{{baseUrl}}"], "path": ["auth", "logout"] },
+            "description": "Revoca el access token y la sesión de la cookie. Siempre 204."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Gestión de usuarios (requiere ADMIN)",
+      "description": "Haz Login con una cuenta que tenga el rol ADMIN. Con otro rol responden 403 ERR_SIN_PERMISO.",
+      "item": [
+        {
+          "name": "Listar usuarios",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Paginado con data y meta', () => {",
+                  "    const r = pm.response.json();",
+                  "    pm.expect(r.data).to.be.an('array');",
+                  "    pm.expect(r.meta).to.have.property('total');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/usuarios?buscar=&estado=&rol=&page=1&per_page=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["usuarios"],
+              "query": [
+                { "key": "buscar", "value": "", "description": "Nombre, apellido, correo o código" },
+                { "key": "estado", "value": "", "description": "PENDIENTE, ACTIVO o INACTIVO" },
+                { "key": "rol", "value": "", "description": "ADMIN, SOPORTE, DOCENTE o ESTUDIANTE" },
+                { "key": "page", "value": "1" },
+                { "key": "per_page", "value": "10", "description": "Máximo 100" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Catálogo de roles",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Empieza por ADMIN e incluye los roles de los grupos', () => {",
+                  "    const roles = pm.response.json().data;",
+                  "    pm.expect(roles[0].codigo).to.eql('ADMIN');",
+                  "    pm.expect(roles.map(r => r.ambito)).to.include('G04');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/usuarios/roles", "host": ["{{baseUrl}}"], "path": ["usuarios", "roles"] },
+            "description": "Roles que se pueden asignar: institucionales primero y luego los de cada grupo (G02_..., G04_...)."
+          }
+        },
+        {
+          "name": "Facultades (desde Catálogos)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/usuarios/unidades", "host": ["{{baseUrl}}"], "path": ["usuarios", "unidades"] },
+            "description": "Lista las facultades activas para usar su id como unidad_id. 503 ERR_CATALOGOS_NO_DISPONIBLE si Catálogos no responde."
+          }
+        },
+        {
+          "name": "Crear usuario (CU-04)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "pm.test('Queda PENDIENTE', () => pm.expect(r.estado).to.eql('PENDIENTE'));",
+                  "if (r.id) pm.environment.set('usuario_id', r.id);",
+                  "if (r.aviso) console.warn(r.aviso);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"PM{{$randomInt}}{{$randomInt}}\",\n  \"nombres\": \"Prueba\",\n  \"apellidos\": \"Postman\",\n  \"correo\": \"{{correo_prueba}}\",\n  \"roles\": [\"ESTUDIANTE\"]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/usuarios", "host": ["{{baseUrl}}"], "path": ["usuarios"] },
+            "description": "Crea la cuenta en estado PENDIENTE y envía el correo de activación a correo_prueba (usa un correo tuyo). Opcional: \"unidad_id\" con el id de una facultad. Repetir con el mismo correo da 409 ERR_CORREO_DUPLICADO."
+          }
+        },
+        {
+          "name": "Obtener usuario",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/usuarios/{{usuario_id}}", "host": ["{{baseUrl}}"], "path": ["usuarios", "{{usuario_id}}"] }
+          }
+        },
+        {
+          "name": "Actualizar roles (CU-07)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"roles\": [\"ESTUDIANTE\", \"DOCENTE\"]\n}" },
+            "url": { "raw": "{{baseUrl}}/usuarios/{{usuario_id}}/roles", "host": ["{{baseUrl}}"], "path": ["usuarios", "{{usuario_id}}", "roles"] },
+            "description": "Reemplaza todos los roles. Cierra las sesiones abiertas del usuario."
+          }
+        },
+        {
+          "name": "Reenviar activación",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/usuarios/{{usuario_id}}/activacion", "host": ["{{baseUrl}}"], "path": ["usuarios", "{{usuario_id}}", "activacion"] },
+            "description": "Solo cuentas PENDIENTE (si no, 409 ERR_USUARIO_NO_PENDIENTE)."
+          }
+        },
+        {
+          "name": "Dar de baja (CU-06)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"motivo\": \"Prueba desde Postman\"\n}" },
+            "url": { "raw": "{{baseUrl}}/usuarios/{{usuario_id}}/baja", "host": ["{{baseUrl}}"], "path": ["usuarios", "{{usuario_id}}", "baja"] },
+            "description": "Deja la cuenta INACTIVO y revoca sus sesiones. No se puede deshacer desde la API."
+          }
+        },
+        {
+          "name": "Importar CSV (alta masiva)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "archivo", "type": "file", "src": [], "description": "CSV con encabezado codigo,nombres,apellidos,correo,roles[,unidad_id]; roles separados por |" }
+              ]
+            },
+            "url": { "raw": "{{baseUrl}}/usuarios/importaciones", "host": ["{{baseUrl}}"], "path": ["usuarios", "importaciones"] },
+            "description": "En Body > form-data selecciona el archivo en la fila 'archivo'. Máximo 2 MB y 5000 filas."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Integración Registro Académico (INT-01)",
+      "description": "Solo para el grupo de Registro. Usa la llave X-API-Key que se les entregó por un canal privado, nunca un token de usuario.",
+      "item": [
+        {
+          "name": "Alta de estudiante",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 (creado) o 200 (ya existía)', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                { "key": "key", "value": "X-API-Key", "type": "string" },
+                { "key": "value", "value": "{{registro_api_key}}", "type": "string" },
+                { "key": "in", "value": "header", "type": "string" }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"RG{{$randomInt}}{{$randomInt}}\",\n  \"nombres\": \"Estudiante\",\n  \"apellidos\": \"Registro\",\n  \"correo\": \"{{correo_prueba}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/integraciones/registro/estudiantes", "host": ["{{baseUrl}}"], "path": ["integraciones", "registro", "estudiantes"] },
+            "description": "Crea la cuenta con rol ESTUDIANTE y envía el correo de activación. Repetir con el mismo código y correo responde 200 con la misma cuenta. Sin llave o con una llave incorrecta: 401 ERR_CREDENCIAL."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Casos de error",
+      "item": [
+        {
+          "name": "Perfil sin token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));",
+                  "pm.test('Formato de error del contrato', () => pm.expect(pm.response.json()).to.have.property('error_code'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+          }
+        },
+        {
+          "name": "Token alterado → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401 ERR_TOKEN_INVALIDO', () => {", "    pm.response.to.have.status(401);", "    pm.expect(pm.response.json().error_code).to.eql('ERR_TOKEN_INVALIDO');", "});"]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}x", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+          }
+        },
+        {
+          "name": "Integración con llave incorrecta → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401 ERR_CREDENCIAL', () => {", "    pm.response.to.have.status(401);", "    pm.expect(pm.response.json().error_code).to.eql('ERR_CREDENCIAL');", "});"]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "llave-incorrecta" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": { "raw": "{{baseUrl}}/integraciones/registro/estudiantes", "host": ["{{baseUrl}}"], "path": ["integraciones", "registro", "estudiantes"] }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -8,7 +8,7 @@ use Closure;
 use Illuminate\Http\Request;
 
 /**
- * Uso: ->middleware(['jwt', 'rol:ADMIN,SOPORTE']). Va DESPUÉS de 'jwt'.
+ * Uso: ->middleware(['jwt', 'rol:ADMIN,DOCENTE']). Va DESPUÉS de 'jwt'.
  * Basta con que el usuario tenga uno de los roles indicados entre todos los suyos (roles N:M, CU-07).
  */
 class RequiereRol

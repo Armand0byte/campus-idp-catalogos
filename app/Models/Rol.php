@@ -7,8 +7,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Rol extends Model
 {
-    /** De mayor a menor privilegio. Define el rol principal de un usuario con varios roles. */
-    public const JERARQUIA = ['ADMIN', 'SOPORTE', 'DOCENTE', 'ESTUDIANTE'];
+    /** Administra el IdP. Siempre debe quedar al menos uno activo. */
+    public const ADMIN = 'ADMIN';
+
+    /** Ámbito de los roles que comparten todas las aplicaciones; los demás llevan el código del grupo (G02, G04...). */
+    public const AMBITO_INSTITUCIONAL = 'INSTITUCIONAL';
 
     protected $table = 'roles';
 
@@ -20,7 +23,10 @@ class Rol extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['codigo', 'nombre'];
+    protected $fillable = ['codigo', 'nombre', 'ambito', 'prioridad', 'descripcion'];
+
+    /** Menor número = más privilegio: define el rol principal de un usuario con varios roles. */
+    protected $casts = ['prioridad' => 'integer'];
 
     public function usuarios(): BelongsToMany
     {
