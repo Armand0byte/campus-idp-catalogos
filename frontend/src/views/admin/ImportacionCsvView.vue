@@ -4,8 +4,10 @@
             <div>
                 <h1>Importación masiva de usuarios (CSV)</h1>
                 <p class="muted">
-                    Carga un archivo <code>.csv</code> con las columnas:
-                    <code>codigo,nombres,apellidos,correo,rol</code>.
+                    Columnas: <code>codigo,nombres,apellidos,correo,roles</code> y, opcionalmente,
+                    <code>unidad_id</code>. Varios roles se separan con <code>|</code> (p. ej.
+                    <code>DOCENTE|ESTUDIANTE</code>). Acepta <code>,</code> o <code>;</code> como separador,
+                    hasta 5000 filas y 2 MB.
                 </p>
             </div>
             <RouterLink to="/app/usuarios" class="link">← Volver al listado</RouterLink>
@@ -24,10 +26,10 @@
                     @change="onFileChange" />
                 <p v-if="archivo" class="file-meta">
                     Archivo seleccionado:
-                    <strong>{{ archivo.name }}</strong> ({{
-                        (archivo.size / 1024).toFixed(1)
-                    }}
-                    KB)
+                    <strong>{{ archivo.name }}</strong> ({{ (archivo.size / 1024).toFixed(1) }} KB)
+                </p>
+                <p v-if="archivoMuyGrande" class="field-error">
+                    El archivo supera 2 MB. Divídelo en varias cargas.
                 </p>
             </div>
 
@@ -39,36 +41,37 @@
             </div>
 
             <div v-if="error" class="alert alert-error" role="alert">
-                {{ error }}
+                <p>{{ error }}</p>
+                <p v-if="detalleError" class="detalle-error">{{ detalleError }}</p>
             </div>
 
             <div class="actions-row">
                 <button type="button" class="btn btn-primary" style="width: auto; padding-inline: 1.5rem"
-                    :disabled="!archivo || subiendo || !network.isOnline" @click="procesarImportacion">
-                    {{
-                        subiendo
-                            ? "Procesando archivo..."
-                            : "Importar y encolar activaciones"
-                    }}
+                    :disabled="!archivo || archivoMuyGrande || subiendo || !network.isOnline"
+                    @click="procesarImportacion">
+                    {{ subiendo ? "Procesando archivo..." : "Importar y enviar activaciones" }}
                 </button>
             </div>
         </div>
 
         <div v-if="resultado" class="card">
-            <div class="alert alert-success" role="status">
-                {{ resultado.mensaje }}
+            <div class="alert" :class="resultado.fallidos ? 'alert-warn' : 'alert-success'" role="status">
+                Importación finalizada: {{ resultado.creados }} de {{ resultado.total_filas }} filas creadas
+                en estado PENDIENTE.
             </div>
 
             <div class="summary-grid">
                 <div class="stat-box">
                     <span class="stat-label">Filas procesadas</span>
-                    <strong class="stat-value">{{
-                        resultado.procesados
-                        }}</strong>
+                    <strong class="stat-value">{{ resultado.total_filas }}</strong>
                 </div>
                 <div class="stat-box stat-ok">
-                    <span class="stat-label">Creados (cola activa)</span>
+                    <span class="stat-label">Creados</span>
                     <strong class="stat-value">{{ resultado.creados }}</strong>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">Correos de activación</span>
+                    <strong class="stat-value">{{ resultado.correos_encolados }}</strong>
                 </div>
                 <div class="stat-box stat-err">
                     <span class="stat-label">Con errores</span>
@@ -76,8 +79,8 @@
                 </div>
             </div>
 
-            <div v-if="resultado.errores?.length" class="errors-table-wrap">
-                <h3>Detalle de filas rechazadas</h3>
+            <div v-for="tabla in tablas" :key="tabla.titulo" class="errors-table-wrap">
+                <h3>{{ tabla.titulo }}</h3>
                 <table class="errors-table">
                     <thead>
                         <tr>
@@ -87,10 +90,10 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="(err, idx) in resultado.errores" :key="idx">
-                            <td>#{{ err.fila }}</td>
-                            <td>{{ err.correo }}</td>
-                            <td>{{ err.motivo }}</td>
+                        <tr v-for="(fila, idx) in tabla.filas" :key="idx">
+                            <td>#{{ fila.fila }}</td>
+                            <td>{{ fila.correo }}</td>
+                            <td>{{ fila.motivo }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -100,9 +103,11 @@
 </template>
 
 <script setup>
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { usuariosService } from "@/services/usuariosService";
 import { useNetworkStore } from "@/stores/networkStore";
+
+const TAMANO_MAXIMO = 2 * 1024 * 1024;
 
 const network = useNetworkStore();
 
@@ -110,22 +115,43 @@ const archivo = ref(null);
 const previewFilas = ref([]);
 const subiendo = ref(false);
 const error = ref("");
+const detalleError = ref("");
 const resultado = ref(null);
+
+const archivoMuyGrande = computed(() => Boolean(archivo.value && archivo.value.size > TAMANO_MAXIMO));
+
+const tablas = computed(() => [
+    { titulo: "Filas rechazadas", filas: resultado.value?.errores || [] },
+    { titulo: "Filas creadas con avisos", filas: resultado.value?.avisos || [] },
+].filter((t) => t.filas.length));
 
 async function onFileChange(event) {
     const file = event.target.files?.[0] || null;
     archivo.value = file;
     resultado.value = null;
     error.value = "";
+    detalleError.value = "";
     previewFilas.value = [];
 
-    if (!file) return;
+    if (!file || file.size > TAMANO_MAXIMO) return;
 
-    const texto = await file.text();
+    const texto = await file.slice(0, 64 * 1024).text();
     previewFilas.value = texto
+        .replace(/^﻿/, "")
         .split(/\r?\n/)
         .filter((l) => l.trim().length > 0)
         .slice(0, 6);
+}
+
+/** Explica el `detalle` de un 400 (estructura o CSV injection) en una línea. */
+function describirDetalle(detalle = {}) {
+    const partes = [];
+    if (detalle.filas?.length) partes.push(`Filas: ${detalle.filas.join(", ")}.`);
+    if (detalle.faltantes?.length) partes.push(`Faltan columnas: ${detalle.faltantes.join(", ")}.`);
+    if (detalle.desconocidas?.length) partes.push(`Columnas no reconocidas: ${detalle.desconocidas.join(", ")}.`);
+    if (detalle.repetidas?.length) partes.push(`Columnas repetidas: ${detalle.repetidas.join(", ")}.`);
+    if (detalle.archivo?.length) partes.push(detalle.archivo[0]);
+    return partes.join(" ");
 }
 
 async function procesarImportacion() {
@@ -133,14 +159,14 @@ async function procesarImportacion() {
 
     subiendo.value = true;
     error.value = "";
+    detalleError.value = "";
     resultado.value = null;
 
     try {
         resultado.value = await usuariosService.importarCsv(archivo.value);
     } catch (err) {
-        error.value =
-            err.response?.data?.mensaje ||
-            "No se pudo procesar el archivo CSV.";
+        error.value = err.response?.data?.mensaje || "No se pudo procesar el archivo CSV.";
+        detalleError.value = describirDetalle(err.response?.data?.detalle);
     } finally {
         subiendo.value = false;
     }
@@ -148,13 +174,13 @@ async function procesarImportacion() {
 
 function descargarPlantilla() {
     const contenido = [
-        "codigo,nombres,apellidos,correo,rol",
-        "EST-2026101,Sofía,López,sofia.lopez@campus.edu,ESTUDIANTE",
-        "DOC-2026102,Marco,Vega,marco.vega@campus.edu,DOCENTE",
-        "EST-2026103,Prueba,Duplicado,laura.mendoza@campus.edu,ESTUDIANTE",
+        "codigo,nombres,apellidos,correo,roles,unidad_id",
+        "EST-2026101,Sofía,López,sofia.lopez@campus.edu,ESTUDIANTE,",
+        "DOC-2026102,Marco,Vega,marco.vega@campus.edu,DOCENTE|ESTUDIANTE,",
     ].join("\n");
 
-    const blob = new Blob([contenido], { type: "text/csv;charset=utf-8;" });
+    // BOM para que Excel abra los acentos correctamente
+    const blob = new Blob(["﻿" + contenido], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -218,6 +244,21 @@ function descargarPlantilla() {
     font-size: 0.9rem;
 }
 
+.field-error,
+.detalle-error {
+    margin-top: 0.4rem;
+    font-size: 0.85rem;
+}
+
+.field-error {
+    color: #b91c1c;
+}
+
+.alert-warn {
+    background: var(--color-warn-bg);
+    color: var(--color-warn-text);
+}
+
 .preview-block {
     margin-bottom: 1rem;
 }
@@ -226,6 +267,10 @@ function descargarPlantilla() {
 .errors-table-wrap h3 {
     font-size: 0.92rem;
     margin-bottom: 0.5rem;
+}
+
+.errors-table-wrap {
+    margin-top: 1rem;
 }
 
 .csv-preview {
@@ -244,7 +289,7 @@ function descargarPlantilla() {
 
 .summary-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 0.85rem;
     margin-bottom: 1.25rem;
 }
@@ -291,7 +336,7 @@ function descargarPlantilla() {
 
 @media (max-width: 640px) {
     .summary-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: 1fr 1fr;
     }
 }
 </style>
