@@ -1,8 +1,8 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
-use App\Http\Controllers\Api\V1\CuentaCicloVidaController;
 use App\Http\Controllers\Api\V1\CatalogoController;
+use App\Http\Controllers\Api\V1\CuentaCicloVidaController;
 use App\Http\Controllers\Api\V1\ImportacionUsuariosController;
 use App\Http\Controllers\Api\V1\IntegracionRegistroController;
 use App\Http\Controllers\Api\V1\UsuarioController;
@@ -51,6 +51,9 @@ Route::prefix('v1/integraciones/registro')->middleware(['throttle:120,1,registro
 
 // --- Catálogos ---
 Route::prefix('v1/catalogos')->middleware(AutorizarConsultaCatalogos::class)->group(function () {
+    Route::get('/unidades', [CatalogoController::class, 'unidades']);
+    Route::get('/carreras', [CatalogoController::class, 'carreras']);
+    Route::get('/carreras/{id}/planes', [CatalogoController::class, 'planesDeCarrera'])->whereUuid('id');
     Route::get('/facultades', [CatalogoController::class, 'facultades']);
     Route::get('/escuelas', [CatalogoController::class, 'escuelas']);
     Route::get('/escuelas/{codigo}/plan', [CatalogoController::class, 'plan']);
