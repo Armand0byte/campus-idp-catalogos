@@ -17,11 +17,16 @@ class TokenService
     private ?string $priv = null;
     private ?string $pub = null;
 
-    /** Rol en mayúsculas y unificado (ADMIN, DOCENTE, ESTUDIANTE, SOPORTE). */
+    /** Rol principal: el de mayor privilegio (ADMIN > SOPORTE > DOCENTE > ESTUDIANTE). Lo usa la PWA. */
     public function rol(Usuario $u): string
     {
-        $rol = strtoupper((string) $u->rol);
-        return config('oidc.rol_alias')[$rol] ?? $rol;
+        return $u->rolPrincipal() ?? '';
+    }
+
+    /** Todos los roles del usuario (CU-07: un usuario puede tener varios). */
+    public function roles(Usuario $u): array
+    {
+        return $u->codigosRoles();
     }
 
     /* ---------- Access token (JWT RS256; en la PWA vive solo en memoria) ---------- */
@@ -38,7 +43,7 @@ class TokenService
             'iss' => config('oidc.issuer'), 'aud' => config('oidc.audience'),
             'sub' => (string) $u->id,
             'iat' => $now, 'nbf' => $now, 'exp' => $now + $ttl, 'jti' => $jti,
-            'correo' => $u->correo, 'rol' => $rol, 'roles' => [$rol],
+            'correo' => $u->correo, 'rol' => $rol, 'roles' => $this->roles($u),
         ];
         return [JWT::encode($payload, $this->privada(), 'RS256', config('oidc.kid')), $ttl, $jti];
     }

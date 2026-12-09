@@ -117,11 +117,10 @@ class AuthController extends Controller
     /** Coincide con UsuarioResumen del OpenAPI (+ "rol" para el guard RBAC de la PWA). */
     private function payloadUsuario(Usuario $u): array
     {
-        $rol = $this->tokens->rol($u);
         return [
             'id' => $u->id, 'codigo' => $u->codigo, 'correo' => $u->correo,
             'nombres' => $u->nombres, 'apellidos' => $u->apellidos,
-            'estado' => $u->estado, 'rol' => $rol, 'roles' => [$rol],
+            'estado' => $u->estado, 'rol' => $this->tokens->rol($u), 'roles' => $this->tokens->roles($u),
             'unidad_id' => $u->unidad_id ?? null,
             'creado_en' => $u->created_at?->toIso8601String(),
         ];

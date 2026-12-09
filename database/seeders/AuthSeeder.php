@@ -14,11 +14,12 @@ class AuthSeeder extends Seeder
     {
         abort_if(app()->environment('production'), 403);
 
-        Usuario::updateOrCreate(['correo' => 'admin@campus.test'], [
+        $admin = Usuario::updateOrCreate(['correo' => 'admin@campus.test'], [
             'codigo' => 'ADMIN-0001', 'nombres' => 'Admin', 'apellidos' => 'Prueba',
-            'password' => Hash::make('Cambiar-Esto-123!'), 'rol' => 'ADMIN', 'estado' => 'ACTIVO',
+            'password' => Hash::make('Cambiar-Esto-123!'), 'estado' => 'ACTIVO',
             'activado_en' => now(),
         ]);
+        $admin->roles()->syncWithoutDetaching(['ADMIN']); // Roles N:M (tabla usuario_rol)
 
         OidcClient::updateOrCreate(['client_id' => 'app-demo'], [
             'nombre' => 'App demo',
