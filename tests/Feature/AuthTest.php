@@ -31,8 +31,11 @@ class AuthTest extends TestCase
 
     private function usuario(string $estado = 'ACTIVO', string $rol = 'ADMIN'): Usuario
     {
-        return Usuario::create(['codigo' => 'T-001', 'correo' => 'a@campus.test', 'nombres' => 'A',
-            'apellidos' => 'B', 'password' => Hash::make(self::CLAVE), 'rol' => $rol, 'estado' => $estado]);
+        $u = Usuario::create(['codigo' => 'T-001', 'correo' => 'a@campus.test', 'nombres' => 'A',
+            'apellidos' => 'B', 'password' => Hash::make(self::CLAVE), 'estado' => $estado]);
+        $u->roles()->attach($rol);
+
+        return $u;
     }
 
     private function entrar()
@@ -75,20 +78,20 @@ class AuthTest extends TestCase
         $viejo = $this->entrar()->getCookie('refresh_token', false)->getValue();
         $h = ['X-Requested-With' => 'XMLHttpRequest'];
 
-        $r = $this->withUnencryptedCookie('refresh_token', $viejo)->postJson('/api/v1/auth/refresh', [], $h)->assertOk();
+        $r = $this->withCredentials()->withUnencryptedCookie('refresh_token', $viejo)->postJson('/api/v1/auth/refresh', [], $h)->assertOk();
         $nuevo = $r->getCookie('refresh_token', false)->getValue();
         $this->assertNotSame($viejo, $nuevo);
 
         // Reutilizar el viejo = posible robo → 401 y la familia entera queda revocada
-        $this->withUnencryptedCookie('refresh_token', $viejo)->postJson('/api/v1/auth/refresh', [], $h)->assertStatus(401);
-        $this->withUnencryptedCookie('refresh_token', $nuevo)->postJson('/api/v1/auth/refresh', [], $h)->assertStatus(401);
+        $this->withCredentials()->withUnencryptedCookie('refresh_token', $viejo)->postJson('/api/v1/auth/refresh', [], $h)->assertStatus(401);
+        $this->withCredentials()->withUnencryptedCookie('refresh_token', $nuevo)->postJson('/api/v1/auth/refresh', [], $h)->assertStatus(401);
     }
 
     public function test_refresh_exige_header_anti_csrf(): void
     {
         $this->usuario();
         $c = $this->entrar()->getCookie('refresh_token', false)->getValue();
-        $this->withUnencryptedCookie('refresh_token', $c)->postJson('/api/v1/auth/refresh')->assertStatus(400);
+        $this->withCredentials()->withUnencryptedCookie('refresh_token', $c)->postJson('/api/v1/auth/refresh')->assertStatus(400);
     }
 
     public function test_cambiar_clave_revoca_tokens_anteriores_y_entrega_sesion_nueva(): void

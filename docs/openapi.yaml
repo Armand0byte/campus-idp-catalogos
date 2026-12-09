@@ -13,9 +13,9 @@ tags:
   - name: Cuenta (C)
   - name: Usuarios (B)
     description: >-
-      Gestión de usuarios. Requiere un usuario ACTIVO con rol ADMIN (401 `ERR_NO_AUTENTICADO`, 403 `ERR_SIN_PERMISO`).
-      Mientras se integra CU-01, en local y testing se admite el token provisional `IDP_AUTH_PROVISIONAL_TOKEN`.
-      Límite de 120 peticiones por minuto por usuario en todas las rutas (429 con ErrorLimite).
+      Gestión de usuarios. Requiere el access token de `/auth/login` (CU-01) de una cuenta ACTIVA que tenga, entre
+      sus roles, ADMIN (middleware `jwt` + `rol:ADMIN`). Los roles se leen en cada petición, así que un cambio con
+      CU-07 aplica de inmediato. Límite de 120 peticiones por minuto por usuario en todas las rutas (429 con ErrorLimite).
   - name: Integracion Registro (B)
     description: INT-01. Altas de estudiantes desde el backend de Registro Académico.
   - name: Catalogos (Subgrupo 2)
@@ -466,12 +466,14 @@ paths:
                       total: { type: integer }
                       last_page: { type: integer }
         "401": &noAutenticado
-          description: Sin sesión (`ERR_NO_AUTENTICADO`)
+          description: >-
+            Sin token (`ERR_NO_AUTENTICADO`), token inválido o expirado (`ERR_TOKEN_INVALIDO`), revocado por logout,
+            baja o cambio de roles (`ERR_TOKEN_REVOCADO`), o cuenta que ya no está ACTIVA (`ERR_CUENTA_NO_ACTIVA`)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
         "403": &sinPermiso
-          description: El usuario no es ADMIN o no está ACTIVO (`ERR_SIN_PERMISO`)
+          description: El usuario no tiene el rol ADMIN (`ERR_SIN_PERMISO`)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -526,6 +528,34 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /usuarios/unidades:
+    get:
+      tags: [Usuarios (B)]
+      summary: INT-04 Facultades activas para elegir la unidad de un usuario
+      description: >-
+        Lista para el selector del formulario de alta de la PWA, ordenada por nombre. Sale del cliente de
+        Catálogos del servidor (la llave de Catálogos nunca llega al navegador) y se guarda en caché unos minutos.
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200":
+          description: Facultades activas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        codigo: { type: string, example: FIA }
+                        nombre: { type: string, example: Facultad de Ingeniería y Arquitectura }
+        "401": *noAutenticado
+        "403": *sinPermiso
+        "503": *catalogosCaido
 
   /usuarios/{id}:
     get:
