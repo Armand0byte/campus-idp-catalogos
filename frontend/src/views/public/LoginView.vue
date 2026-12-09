@@ -23,7 +23,7 @@ function abrirSesion(accessToken, u) {
         nombres: u.nombres,
         apellidos: u.apellidos,
         correo: u.correo,
-        rol: u.rol, // "ADMIN" | "DOCENTE" | "ESTUDIANTE" | "SOPORTE"
+        rol: u.rol, // rol principal (el de mayor prioridad); la lista completa va en u.roles
         roles: u.roles,
     });
     return router.replace(destinoSeguro(route.query.redirect));

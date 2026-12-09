@@ -67,8 +67,9 @@ php artisan test --filter=AuthTest
   B despacha `UsuarioDadoDeBaja` / `RolesUsuarioActualizados`, y los listeners `RevocarSesionesAlDarDeBaja` y
   `RevocarSesionesAlCambiarRoles` llaman a `TokenService::revocarTodosDeUsuario()`.
 - **Roles N:M** (CU-07): un usuario puede tener varios roles (tabla `usuario_rol`; ya no existe `usuarios.rol`).
-  El JWT y `/auth/me` llevan `roles` (todos) y `rol` (el de mayor privilegio: ADMIN > SOPORTE > DOCENTE >
-  ESTUDIANTE, en `Rol::JERARQUIA`). `rol:X` acepta si X está entre sus roles. Se usa `ADMIN`; el alias
+  El JWT y `/auth/me` llevan `roles` (todos) y `rol` (el de menor `roles.prioridad`; ADMIN primero). El catálogo
+  (institucionales y roles de cada grupo con prefijo `Gnn_`) está en la migración `2026_12_09_000001` y en
+  `GET /usuarios/roles`; SOPORTE ya no existe. `rol:X` acepta si X está entre sus roles. Se usa `ADMIN`; el alias
   `ADMIN_IDP` se eliminó.
 - **C**: `CuentaCicloVidaService::restablecerClave()` ya despacha `ContrasenaRestablecida`; el listener
   `RevocarSesionesAlRestablecerClave` (A) hace la revocación. No hay que tocar su servicio.

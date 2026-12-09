@@ -35,6 +35,7 @@ Route::prefix('v1/cuenta')->group(function () {
 Route::prefix('v1/usuarios')->middleware(['jwt', 'rol:ADMIN', 'throttle:120,1'])->group(function () {
     Route::get('/', [UsuarioController::class, 'listar']);
     Route::post('/', [UsuarioController::class, 'crear']);
+    Route::get('/roles', [UsuarioController::class, 'roles']); // Antes de /{id}
     Route::get('/unidades', [UsuarioController::class, 'unidades']); // Antes de /{id}
     Route::post('/importaciones', [ImportacionUsuariosController::class, 'importar'])
         ->middleware('throttle:10,1,importaciones'); // Prefijo propio: no comparte contador con el límite del grupo

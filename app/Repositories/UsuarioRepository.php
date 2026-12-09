@@ -7,6 +7,7 @@ use App\Models\TokenCuenta;
 use App\Models\Usuario;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
 class UsuarioRepository
@@ -54,6 +55,21 @@ class UsuarioRepository
      * @param  list<string>  $codigos
      * @return list<string>
      */
+    /**
+     * Catálogo de roles: primero los institucionales y luego los de cada grupo, de mayor a menor privilegio.
+     *
+     * @return Collection<int, Rol>
+     */
+    public function catalogoRoles(): Collection
+    {
+        return Rol::query()
+            ->orderByRaw('CASE WHEN ambito = ? THEN 0 ELSE 1 END', [Rol::AMBITO_INSTITUCIONAL])
+            ->orderBy('ambito')
+            ->orderBy('prioridad')
+            ->orderBy('codigo')
+            ->get();
+    }
+
     public function rolesInexistentes(array $codigos): array
     {
         $codigos = self::normalizarRoles($codigos);
@@ -130,7 +146,7 @@ class UsuarioRepository
      */
     public function bloquearGestionAdministradores(): void
     {
-        Rol::whereKey('ADMIN')->lockForUpdate()->first();
+        Rol::whereKey(Rol::ADMIN)->lockForUpdate()->first();
     }
 
     /**
@@ -139,7 +155,7 @@ class UsuarioRepository
     public function idsAdministradoresActivos(): array
     {
         return Usuario::where('estado', 'ACTIVO')
-            ->whereHas('roles', fn (Builder $r) => $r->where('codigo', 'ADMIN'))
+            ->whereHas('roles', fn (Builder $r) => $r->where('codigo', Rol::ADMIN))
             ->pluck('id')
             ->all();
     }

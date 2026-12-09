@@ -1,7 +1,29 @@
 // Datos ficticios con el mismo contrato que la API real (docs/openapi.yaml → Usuarios (B)).
 const delay = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 
-const ROLES_VALIDOS = ["ADMIN", "SOPORTE", "DOCENTE", "ESTUDIANTE"];
+// Igual que la migración 2026_12_09_000001_actualizar_catalogo_roles.php y GET /usuarios/roles.
+const rolesDb = [
+    ["ADMIN", "Administrador del IdP", "INSTITUCIONAL"],
+    ["VICEDECANO", "Vicedecano", "INSTITUCIONAL"],
+    ["DIRECTOR_ESCUELA", "Director de escuela", "INSTITUCIONAL"],
+    ["JEFE_DEPARTAMENTO", "Jefe de departamento", "INSTITUCIONAL"],
+    ["DOCENTE", "Docente", "INSTITUCIONAL"],
+    ["EMPLEADO", "Empleado", "INSTITUCIONAL"],
+    ["EGRESADO", "Egresado", "INSTITUCIONAL"],
+    ["ESTUDIANTE", "Estudiante", "INSTITUCIONAL"],
+    ["G02_ADMIN", "Administrador", "G02"],
+    ["G02_ENCARGADO", "Encargado", "G02"],
+    ["G04_DIRECTOR_BIBLIOTECA", "Director de biblioteca", "G04"],
+    ["G04_BIBLIOTECARIO", "Bibliotecario", "G04"],
+    ["G05_COLECTOR_GENERAL", "Colector general", "G05"],
+    ["G05_COLECTOR", "Colector", "G05"],
+    ["G06_ADMIN", "Administrador", "G06"],
+    ["G06_COORDINADOR_TG", "Coordinador de trabajo de grado", "G06"],
+    ["G07_ADMIN_MENSAJERIA", "Administrador de mensajería", "G07"],
+    ["G08_ADMIN_SISTEMA", "Administrador del sistema", "G08"],
+].map(([codigo, nombre, ambito]) => ({ codigo, nombre, ambito, descripcion: null }));
+
+const ROLES_VALIDOS = rolesDb.map((r) => r.codigo);
 
 const unidadesDb = [
     { id: "6f1c2a10-1111-4c1e-9a10-000000000001", codigo: "FIA", nombre: "Facultad de Ingeniería y Arquitectura" },
@@ -126,6 +148,11 @@ export const usuariosMock = {
             throw errorApi(409, "ERR_USUARIO_NO_PENDIENTE", "Solo se puede reenviar la activación a cuentas en estado PENDIENTE.");
         }
         return { ...u, mensaje: "Se envió un nuevo enlace de activación; el anterior dejó de ser válido." };
+    },
+
+    async roles() {
+        await delay(150);
+        return rolesDb.map((r) => ({ ...r }));
     },
 
     async unidades() {
