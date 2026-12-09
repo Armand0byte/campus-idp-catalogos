@@ -68,6 +68,16 @@ class GestionUsuarioException extends RuntimeException
         return new self(503, 'ERR_CATALOGOS_NO_DISPONIBLE', 'No se pudo validar la unidad académica porque Catálogos no responde. Intenta más tarde o registra al usuario sin unidad.');
     }
 
+    public static function noPendiente(): self
+    {
+        return new self(409, 'ERR_USUARIO_NO_PENDIENTE', 'Solo se puede reenviar la activación a cuentas en estado PENDIENTE.');
+    }
+
+    public static function correoNoEnviado(): self
+    {
+        return new self(503, 'ERR_CORREO_NO_ENVIADO', 'No se pudo enviar el correo de activación. Revisa la configuración de correo del servidor e intenta de nuevo.');
+    }
+
     public static function yaInactivo(): self
     {
         return new self(409, 'ERR_USUARIO_INACTIVO', 'El usuario ya se encuentra dado de baja.');

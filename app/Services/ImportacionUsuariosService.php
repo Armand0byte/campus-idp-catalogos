@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\ActivacionNoEnviadaException;
 use App\Exceptions\GestionUsuarioException;
 use App\Repositories\BitacoraRepository;
 use App\Repositories\UsuarioRepository;
@@ -87,6 +88,9 @@ class ImportacionUsuariosService
                 $encolados++;
             } catch (GestionUsuarioException $e) {
                 $errores[] = $this->error($numero, $correo, $e->getMessage());
+            } catch (ActivacionNoEnviadaException) {
+                $creados++;
+                $avisos[] = $this->error($numero, $correo, 'Usuario creado en PENDIENTE, pero no se pudo enviar el correo de activación. Usa "Reenviar activación".');
             } catch (Throwable $e) {
                 // Con QUEUE_CONNECTION=sync el correo se envía al confirmar la fila: si el envío falla,
                 // el usuario ya existe. Se informa y se sigue con las demás filas.

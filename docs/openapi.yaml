@@ -505,10 +505,18 @@ paths:
                       description: Sin repetidos; se aceptan en minúsculas.
       responses:
         "201":
-          description: Usuario creado en estado PENDIENTE y activación encolada
+          description: >-
+            Usuario creado en estado PENDIENTE y activación encolada. Si el correo de activación no pudo enviarse
+            (p. ej. el servidor SMTP lo rechazó), la cuenta igual queda creada y la respuesta agrega `aviso`;
+            el enlace se reenvía con `POST /usuarios/{id}/activacion`.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/UsuarioResumen" }
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/UsuarioResumen"
+                  - type: object
+                    properties:
+                      aviso: { type: string, description: Solo si el correo de activación no salió }
         "401": *noAutenticado
         "403": *sinPermiso
         "409": &duplicado
@@ -720,6 +728,45 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
         "422": *validacionUsuarios
+
+  /usuarios/{id}/activacion:
+    post:
+      tags: [Usuarios (B)]
+      summary: CU-04 Reenviar el enlace de activación
+      description: >-
+        Para cuentas PENDIENTE cuyo enlace venció, no llegó o no se pudo enviar. Emite un enlace nuevo e invalida
+        el anterior. Límite propio de 20 reenvíos por minuto.
+      security: [{ BearerAuth: [] }]
+      parameters: [*paramUsuarioId]
+      responses:
+        "200":
+          description: Enlace reenviado
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/UsuarioResumen"
+                  - type: object
+                    properties:
+                      mensaje: { type: string }
+        "401": *noAutenticado
+        "403": *sinPermiso
+        "404": *usuarioNoEncontrado
+        "409":
+          description: La cuenta no está PENDIENTE (`ERR_USUARIO_NO_PENDIENTE`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429":
+          description: Más de 20 reenvíos por minuto
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorLimite" }
+        "503":
+          description: El servidor de correo rechazó el envío (`ERR_CORREO_NO_ENVIADO`); la cuenta sigue PENDIENTE
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   /integraciones/registro/estudiantes:
     post:

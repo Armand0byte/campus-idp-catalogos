@@ -21,6 +21,10 @@
             <div v-if="exito" class="alert alert-success" role="status">
                 {{ exito }}
             </div>
+            <div v-if="avisoAlta" class="alert alert-warn" role="status">
+                {{ avisoAlta }}
+                <RouterLink to="/app/usuarios" class="link">Ir al listado</RouterLink>
+            </div>
 
             <p v-if="cargandoDatos" class="muted">
                 Cargando datos del usuario...
@@ -129,6 +133,7 @@ const cargandoDatos = ref(false);
 const guardando = ref(false);
 const error = ref("");
 const exito = ref("");
+const avisoAlta = ref("");
 const errores = ref({});
 const usuario = ref(null);
 const unidades = ref([]);
@@ -183,6 +188,7 @@ async function guardar() {
     guardando.value = true;
     error.value = "";
     exito.value = "";
+    avisoAlta.value = "";
     errores.value = {};
 
     try {
@@ -192,8 +198,13 @@ async function guardar() {
             exito.value = "Roles actualizados. Las sesiones del usuario se cerraron para aplicar el cambio.";
         } else {
             const creado = await usuariosService.crear({ ...form });
-            exito.value = `Usuario ${creado.codigo} creado en estado PENDIENTE. Se envió el correo de activación a ${creado.correo}.`;
-            setTimeout(() => router.push({ name: "usuarios-lista" }), 1200);
+            if (creado.aviso) {
+                // La cuenta existe pero el correo no salió: se queda en la pantalla para que el aviso se lea.
+                avisoAlta.value = creado.aviso;
+            } else {
+                exito.value = `Usuario ${creado.codigo} creado en estado PENDIENTE. Se envió el correo de activación a ${creado.correo}.`;
+                setTimeout(() => router.push({ name: "usuarios-lista" }), 1200);
+            }
         }
     } catch (err) {
         errores.value = erroresPorCampo(err);
@@ -237,6 +248,16 @@ async function guardar() {
     border-radius: 0.5rem;
     font-size: 0.95rem;
     background: #ffffff;
+}
+
+.alert-warn {
+    background: var(--color-warn-bg);
+    color: var(--color-warn-text);
+}
+
+.alert-warn .link {
+    margin-left: 0.5rem;
+    font-weight: 600;
 }
 
 .field-error {

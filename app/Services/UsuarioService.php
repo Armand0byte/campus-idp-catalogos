@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Events\RolesUsuarioActualizados;
 use App\Events\UsuarioDadoDeBaja;
+use App\Exceptions\ActivacionNoEnviadaException;
 use App\Exceptions\GestionUsuarioException;
 use App\Models\Usuario;
 use App\Repositories\BitacoraRepository;
@@ -12,7 +13,9 @@ use App\Support\ActorBitacora;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Gestión de usuarios: CU-04 (alta), CU-06 (baja) y CU-07 (roles). Cada operación se registra en la bitácora.
@@ -49,6 +52,8 @@ class UsuarioService
      * @param  array{codigo: string, nombres: string, apellidos: string, correo: string, unidad_id?: ?string}  $datos
      * @param  list<string>  $roles
      * @param  'MANUAL'|'CSV'|'REGISTRO'  $origen
+     *
+     * @throws ActivacionNoEnviadaException si la cuenta se creó pero el correo no salió.
      */
     public function darDeAlta(array $datos, array $roles, ActorBitacora $actor, string $origen = 'MANUAL'): Usuario
     {
@@ -57,7 +62,7 @@ class UsuarioService
         $this->unidades->asegurarUnidadActiva($datos['unidad_id'] ?? null);
 
         try {
-            return DB::transaction(function () use ($datos, $roles, $actor, $origen) {
+            $usuario = DB::transaction(function () use ($datos, $roles, $actor, $origen) {
                 if ($this->usuarios->existeCorreo($datos['correo'])) {
                     throw GestionUsuarioException::correoDuplicado();
                 }
@@ -66,9 +71,6 @@ class UsuarioService
                 }
 
                 $usuario = $this->usuarios->crear([...$datos, 'origen' => $origen], $roles, $actor->usuarioId());
-
-                // El job se encola al confirmar la transacción (afterCommit en NotificacionCuentaService).
-                $this->notificaciones->programarActivacion($usuario->id, $usuario->correo, $usuario->nombres);
 
                 $this->bitacora->registrar($actor, 'USUARIO_CREADO', 'usuario', $usuario->id, [
                     'codigo' => $usuario->codigo,
@@ -85,6 +87,52 @@ class UsuarioService
             throw $this->usuarios->existeCorreo($datos['correo'])
                 ? GestionUsuarioException::correoDuplicado()
                 : GestionUsuarioException::codigoDuplicado();
+        }
+
+        // Ya confirmada la cuenta: un fallo del correo no debe deshacerla ni responder 500.
+        $this->programarActivacion($usuario, $actor);
+
+        return $usuario;
+    }
+
+    /**
+     * CU-04: vuelve a enviar el enlace de activación a una cuenta PENDIENTE (venció, no llegó o falló el envío).
+     * El job invalida el enlace anterior al emitir uno nuevo.
+     */
+    public function reenviarActivacion(string $id, ActorBitacora $actor): Usuario
+    {
+        $usuario = $this->usuarios->buscarPorId($id) ?? throw GestionUsuarioException::noEncontrado();
+
+        if ($usuario->estado !== 'PENDIENTE') {
+            throw GestionUsuarioException::noPendiente();
+        }
+
+        try {
+            $this->programarActivacion($usuario, $actor);
+        } catch (ActivacionNoEnviadaException) {
+            throw GestionUsuarioException::correoNoEnviado();
+        }
+
+        $this->bitacora->registrar($actor, 'ACTIVACION_REENVIADA', 'usuario', $usuario->id, ['correo' => $usuario->correo]);
+
+        return $usuario;
+    }
+
+    /**
+     * Con QUEUE_CONNECTION=sync el correo se envía aquí mismo y puede fallar; con una cola real solo se encola.
+     */
+    private function programarActivacion(Usuario $usuario, ActorBitacora $actor): void
+    {
+        try {
+            $this->notificaciones->programarActivacion($usuario->id, $usuario->correo, $usuario->nombres);
+        } catch (Throwable $e) {
+            Log::error('No se pudo enviar el correo de activación.', ['usuario_id' => $usuario->id, 'excepcion' => $e]);
+            $this->bitacora->registrar($actor, 'ACTIVACION_NO_ENVIADA', 'usuario', $usuario->id, [
+                'correo' => $usuario->correo,
+                'error' => mb_substr($e->getMessage(), 0, 200),
+            ]);
+
+            throw new ActivacionNoEnviadaException($usuario, $e);
         }
     }
 
