@@ -41,6 +41,75 @@ class CatalogosTest extends TestCase
         }
     }
 
+    public function test_expone_la_jerarquia_organizativa_y_los_planes_por_carrera(): void
+    {
+        $this->getJson('/api/v1/catalogos/unidades')
+            ->assertUnauthorized()->assertJsonPath('error_code', 'ERR_CREDENCIAL');
+
+        $facultades = $this->withHeader('X-API-Key', self::LLAVE)
+            ->getJson('/api/v1/catalogos/unidades?tipo=facultad')
+            ->assertOk()->assertJsonPath('data.0.tipo', 'FACULTAD');
+        $facultadId = $facultades->json('data.0.id');
+
+        $escuelas = $this->getJson('/api/v1/catalogos/unidades?unidad_padre_id='.$facultadId)
+            ->assertOk()->assertJsonPath('data.0.tipo', 'ESCUELA');
+        $escuelaId = $escuelas->json('data.0.id');
+
+        $carreras = $this->getJson('/api/v1/catalogos/carreras?unidad_id='.$escuelaId)
+            ->assertOk()->assertJsonPath('data.0.codigo', 'I00515');
+        $carreraId = $carreras->json('data.0.id');
+
+        $this->getJson('/api/v1/catalogos/carreras/'.$carreraId.'/planes')
+            ->assertOk()->assertJsonPath('data.0.plan_id', 4124);
+    }
+
+    public function test_registra_unidades_operativas_y_rechaza_ciclos(): void
+    {
+        $this->artisan('catalogos:unidad', [
+            'codigo' => 'RECTORIA',
+            '--tipo' => 'ADMINISTRATIVA',
+            '--nombre' => 'Rectoría',
+        ])->assertSuccessful();
+
+        $rectoriaId = DB::table('unidades_organizativas')->where('codigo', 'RECTORIA')->value('id');
+        $this->artisan('catalogos:unidad', [
+            'codigo' => 'COLECTURIA',
+            '--tipo' => 'COLECTURIA',
+            '--nombre' => 'Colecturía',
+            '--padre' => $rectoriaId,
+        ])->assertSuccessful();
+
+        $colecturiaId = DB::table('unidades_organizativas')->where('codigo', 'COLECTURIA')->value('id');
+        $this->artisan('catalogos:unidad', [
+            'codigo' => 'RECTORIA',
+            '--tipo' => 'ADMINISTRATIVA',
+            '--nombre' => 'Rectoría',
+            '--padre' => $colecturiaId,
+        ])->assertFailed();
+        $this->artisan('catalogos:unidad', [
+            'codigo' => 'RECTORIA',
+            '--tipo' => 'ADMINISTRATIVA',
+            '--inactivar' => true,
+        ])->assertFailed();
+
+        $escuelaId = DB::table('unidades_organizativas')->where('tipo', 'ESCUELA')->where('codigo', 'EISI')->value('id');
+        $this->withHeader('X-API-Key', self::LLAVE);
+        $this->artisan('catalogos:carrera', [
+            'codigo' => 'X99999',
+            '--nombre' => 'Carrera de prueba',
+            '--unidad' => $escuelaId,
+        ])->assertSuccessful();
+        $this->getJson('/api/v1/catalogos/carreras?unidad_id='.$escuelaId)
+            ->assertOk()->assertJsonCount(2, 'data');
+        $this->artisan('catalogos:carrera', [
+            'codigo' => 'X99999',
+            '--unidad' => $escuelaId,
+            '--desasociar' => true,
+        ])->assertSuccessful();
+        $this->getJson('/api/v1/catalogos/carreras?unidad_id='.$escuelaId)
+            ->assertOk()->assertJsonCount(1, 'data');
+    }
+
     public function test_exige_la_llave_en_la_api_y_solo_muestra_la_vista_si_se_configura(): void
     {
         $this->getJson('/api/v1/catalogos/escuelas')->assertUnauthorized()->assertJsonPath('error_code', 'ERR_CREDENCIAL');

@@ -7,6 +7,67 @@ use Illuminate\Support\Facades\DB;
 
 class CatalogoAcademico
 {
+    public function unidades(?string $tipo, ?string $unidadPadreId): Builder
+    {
+        $query = DB::table('unidades_organizativas')
+            ->select('id', 'codigo', 'nombre', 'tipo', 'unidad_padre_id', 'estado')
+            ->where('estado', 'ACTIVO');
+
+        if ($tipo !== null) {
+            $query->where('tipo', strtoupper($tipo));
+        }
+        if ($unidadPadreId !== null) {
+            $query->where('unidad_padre_id', $unidadPadreId);
+        }
+
+        return $query->orderBy('nombre')->orderBy('codigo');
+    }
+
+    public function carreras(?string $unidadId): Builder
+    {
+        $query = DB::table('carreras as c')
+            ->select('c.id', 'c.codigo', 'c.nombre', 'c.estado')
+            ->where('c.estado', 'ACTIVO');
+
+        if ($unidadId !== null) {
+            $query->whereExists(function ($relacion) use ($unidadId): void {
+                $relacion->selectRaw('1')
+                    ->from('carrera_unidades as cu')
+                    ->join('unidades_organizativas as u', 'u.id', '=', 'cu.unidad_id')
+                    ->whereColumn('cu.carrera_id', 'c.id')
+                    ->where('cu.unidad_id', $unidadId)
+                    ->where('u.estado', 'ACTIVO');
+            });
+        }
+
+        return $query->orderBy('c.nombre')->orderBy('c.codigo');
+    }
+
+    public function carreraExiste(string $id): bool
+    {
+        return DB::table('carreras')->where('id', $id)->where('estado', 'ACTIVO')->exists();
+    }
+
+    public function planesDeCarrera(string $carreraId): Builder
+    {
+        return DB::table('planes_estudio')
+            ->select(
+                'id as plan_id',
+                'carrera_id',
+                'codigo_carrera',
+                'carrera',
+                'anio',
+                'modalidad',
+                'grado',
+                'tipo_titulo',
+                'calidad',
+                'advertencias',
+            )
+            ->where('carrera_id', $carreraId)
+            ->orderByDesc('anio')
+            ->orderBy('id');
+    }
+
     public function facultades(): Builder
     {
         return DB::table('facultades')->select('id', 'codigo', 'nombre', 'estado')

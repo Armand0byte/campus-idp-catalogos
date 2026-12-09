@@ -42,6 +42,9 @@ Dentro de la API `/api/v1`, envía `X-API-Key` desde el backend del sistema cons
 
 | Operación | Solicitud |
 |---|---|
+| Listar unidades organizativas | `GET /catalogos/unidades?tipo=ESCUELA&unidad_padre_id=<UUID>` |
+| Listar carreras | `GET /catalogos/carreras?unidad_id=<UUID>` |
+| Listar planes de una carrera | `GET /catalogos/carreras/<UUID>/planes` |
 | Listar facultades | `GET /catalogos/facultades` |
 | Listar escuelas activas | `GET /catalogos/escuelas` |
 | Ver plan y advertencias | `GET /catalogos/escuelas/EISI/plan` |
@@ -49,6 +52,22 @@ Dentro de la API `/api/v1`, envía `X-API-Key` desde el backend del sistema cons
 | Materias para ciclo par | `GET /catalogos/escuelas/EISI/materias?ciclo=par&pagina=1&por_pagina=25` |
 
 El listado devuelve `data` y `meta`. El de materias agrega `plan` y `ciclo`. Usa `meta.ultima_pagina` para recorrer el listado completo. `401` indica llave ausente o inválida, `404` escuela inexistente o inactiva y `422` filtros inválidos. [Contrato OpenAPI](openapi.yaml)
+
+Las unidades organizativas tienen un UUID estable, código, nombre, tipo, estado y un `unidad_padre_id` opcional. Los tipos iniciales son `FACULTAD` y `ESCUELA`; el comando de terminal permite registrar otras unidades, por ejemplo `ADMINISTRATIVA`, `DECANATO` o `COLECTURIA`. `unidad_padre_id` y `unidad_id` son UUID obtenidos de la respuesta de `/catalogos/unidades`. Las carreras y sus planes se consultan por separado; cada plan importado queda relacionado con su carrera.
+
+El API de Catálogos permanece de solo lectura y todas estas rutas requieren `X-API-Key`. La gestión de unidades adicionales se hace en la terminal confiable del servidor:
+
+```powershell
+php artisan catalogos:unidad RECTORIA --tipo=ADMINISTRATIVA --nombre="Rectoría"
+php artisan catalogos:unidad COLECTURIA --tipo=COLECTURIA --nombre="Colecturía" --padre=<UUID_DE_RECTORIA>
+php artisan catalogos:unidad COLECTURIA --tipo=COLECTURIA --inactivar
+php artisan catalogos:carrera I00515 --nombre="Ingeniería de Sistemas Informáticos" --unidad=<UUID_DE_ESCUELA>
+php artisan catalogos:carrera I00515 --unidad=<UUID_DE_ESCUELA> --desasociar
+```
+
+`--padre` recibe el UUID de una unidad activa. Si se omite al actualizar una unidad, conserva la relación actual; usa `--raiz` para quitarla. El comando impide crear ciclos y no permite inactivar una unidad mientras tenga descendientes activos. Facultades y escuelas continúan sincronizándose con los comandos existentes `catalogos:importar` y `catalogos:escuela`.
+
+`catalogos:carrera` permite vincular varias carreras a una escuela; `--unidad` recibe su UUID. La importación de planes crea o actualiza las carreras por código, y `catalogos:escuela` conserva la relación entre la escuela y la carrera del plan asignado. Estos comandos de escritura solo están disponibles en la terminal del servidor.
 
 ### Registrar una llave de lectura
 
