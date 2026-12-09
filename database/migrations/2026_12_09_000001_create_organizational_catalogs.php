@@ -15,11 +15,19 @@ return new class extends Migration
             $table->string('codigo', 50);
             $table->string('nombre', 160);
             $table->string('tipo', 40);
-            $table->foreignUuid('unidad_padre_id')->nullable()->constrained('unidades_organizativas')->nullOnDelete();
+            $table->uuid('unidad_padre_id')->nullable();
             $table->string('estado', 16)->default('ACTIVO');
             $table->timestamps();
             $table->unique(['tipo', 'codigo']);
             $table->index(['estado', 'tipo']);
+            $table->index('unidad_padre_id');
+        });
+
+        Schema::table('unidades_organizativas', function (Blueprint $table) {
+            $table->foreign('unidad_padre_id')
+                ->references('id')
+                ->on('unidades_organizativas')
+                ->nullOnDelete();
         });
 
         Schema::create('carreras', function (Blueprint $table) {
