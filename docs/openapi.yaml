@@ -16,8 +16,10 @@ tags:
       Gestión de usuarios. Requiere el access token de `/auth/login` (CU-01) de una cuenta ACTIVA que tenga, entre
       sus roles, ADMIN (middleware `jwt` + `rol:ADMIN`). Los roles se leen en cada petición, así que un cambio con
       CU-07 aplica de inmediato. Límite de 120 peticiones por minuto por usuario en todas las rutas (429 con ErrorLimite).
-  - name: Integracion Registro (B)
-    description: INT-01. Altas de estudiantes desde el backend de Registro Académico.
+  - name: Integraciones (B)
+    description: >-
+      API para los backends de los otros sistemas del campus, con la llave X-API-Key de cada sistema: directorio de
+      usuarios de solo lectura e INT-01 (altas de estudiantes y docentes desde Registro Académico).
   - name: Catalogos (Subgrupo 2)
 
 components:
@@ -32,13 +34,15 @@ components:
       in: header
       name: X-API-Key
       description: Llave de lectura del sistema consumidor. Usar HTTPS para la integración.
-    RegistroKey:
+    IntegracionKey:
       type: apiKey
       in: header
       name: X-API-Key
       description: >-
-        INT-01. Llave del backend de Registro Académico, generada con `php artisan usuarios:llave-registro`.
-        El servidor guarda solo su hash (INTEGRACION_REGISTRO_LLAVES_SHA256). Usar HTTPS para la integración.
+        Llave del backend de un sistema del campus (una por grupo), creada con
+        `php artisan integraciones:crear-cliente <codigo> "<nombre>"` (`--alta` solo para Registro Académico).
+        El servidor guarda solo su hash; se revoca con `integraciones:revocar` y se cambia con `integraciones:rotar`.
+        Nunca se usa desde un navegador.
 
   schemas:
     ErrorResponse:
@@ -234,18 +238,55 @@ components:
           description: Filas creadas con alguna incidencia, p. ej. el correo de activación no salió.
           items: { $ref: "#/components/schemas/FilaImportacion" }
 
-    EstudianteRegistro:
+    UsuarioRegistro:
       type: object
-      description: Respuesta de INT-01. Solo lo necesario para enlazar al estudiante con su cuenta.
+      description: Respuesta de INT-01. Solo lo necesario para enlazar a la persona con su cuenta.
       properties:
         id: { type: string, format: uuid }
         codigo: { type: string, example: HM21001 }
         correo: { type: string, format: email, example: hm21001@campus.edu }
         nombres: { type: string }
         apellidos: { type: string }
+        tipo: { type: string, enum: [ESTUDIANTE, DOCENTE] }
         unidad_id: { type: string, format: uuid, nullable: true }
         estado: { type: string, enum: [PENDIENTE, ACTIVO, INACTIVO] }
         creado_en: { type: string, format: date-time }
+
+    AltaUsuarioRegistro:
+      allOf:
+        - $ref: "#/components/schemas/AltaUsuario"
+        - type: object
+          required: [tipo]
+          properties:
+            tipo:
+              type: string
+              enum: [ESTUDIANTE, DOCENTE]
+              description: Rol que recibe la cuenta. No se admite `roles`.
+
+    UsuarioDirectorio:
+      type: object
+      description: Lo que ven los otros sistemas de un usuario. Sin datos de auditoría, de baja ni de origen.
+      properties:
+        id: { type: string, format: uuid, description: "El `idp_id` con el que los sistemas enlazan sus registros" }
+        codigo: { type: string, example: DOC-104 }
+        nombres: { type: string, example: Laura }
+        apellidos: { type: string, example: Gómez }
+        correo: { type: string, format: email }
+        estado: { type: string, enum: [PENDIENTE, ACTIVO, INACTIVO] }
+        rol: { $ref: "#/components/schemas/Rol" }
+        roles:
+          type: array
+          items: { $ref: "#/components/schemas/Rol" }
+          example: [DOCENTE, G04_BIBLIOTECARIO]
+        unidad_id: { type: string, format: uuid, nullable: true }
+
+    MetaPaginacion:
+      type: object
+      properties:
+        page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+        last_page: { type: integer }
 
 paths:
   # ==================== ESTUDIANTE A ====================
@@ -813,16 +854,137 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
 
+  /integraciones/usuarios:
+    get:
+      tags: [Integraciones (B)]
+      summary: Directorio de usuarios para los sistemas del campus
+      description: >-
+        Solo lectura, para el backend de cada sistema (llave con permiso `usuarios.leer`). Sirve para llenar listas
+        (docentes, estudiantes, buzones) y enlazar sus registros con el `id` del IdP. Ordenado por apellidos y nombres.
+        Límite de 300 peticiones por minuto.
+      security: [{ IntegracionKey: [] }]
+      parameters:
+        - { name: buscar, in: query, schema: { type: string, maxLength: 100 }, description: "Nombre, apellido, correo o código" }
+        - { name: rol, in: query, schema: { $ref: "#/components/schemas/Rol" }, description: Sin distinguir mayúsculas }
+        - { name: estado, in: query, schema: { type: string, enum: [PENDIENTE, ACTIVO, INACTIVO] } }
+        - name: ids
+          in: query
+          schema: { type: string }
+          description: Hasta 100 ids del IdP separados por comas, para traer varios usuarios de una vez.
+          example: 01a25d4c-d1cf-7ebc-a54e-c19be3ca1d2f,9f1c2a10-1111-4c1e-9a10-000000000002
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: per_page, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 10 } }
+      responses:
+        "200":
+          description: Página del directorio
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/UsuarioDirectorio" }
+                  meta: { $ref: "#/components/schemas/MetaPaginacion" }
+        "401": &llaveInvalida
+          description: Llave ausente, inválida o revocada (`ERR_CREDENCIAL`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "403": &llaveSinPermiso
+          description: La llave del sistema no tiene el permiso de esta operación (`ERR_SIN_PERMISO`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "422":
+          description: Filtros inválidos (`ERR_VALIDACION`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429": &limiteIntegraciones
+          description: Demasiadas peticiones
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorLimite" }
+
+  /integraciones/usuarios/{id}:
+    get:
+      tags: [Integraciones (B)]
+      summary: Un usuario del directorio por su id del IdP
+      security: [{ IntegracionKey: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Usuario
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioDirectorio" }
+        "401": *llaveInvalida
+        "403": *llaveSinPermiso
+        "404":
+          description: No existe (`ERR_USUARIO_NO_ENCONTRADO`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429": *limiteIntegraciones
+
+  /integraciones/registro/usuarios:
+    post:
+      tags: [Integraciones (B)]
+      summary: INT-01 Alta de estudiante o docente desde Registro Académico
+      description: >-
+        Llave con permiso `usuarios.alta` (solo Registro Académico). Crea la cuenta en PENDIENTE con origen REGISTRO
+        y un único rol igual a `tipo`, y programa el correo de activación. Los demás roles los asigna un administrador
+        del IdP. Es idempotente: si se reenvía la misma alta (mismo código y correo de una cuenta que Registro creó),
+        responde 200 con esa cuenta sin duplicarla ni reenviar el correo. Límite de 120 peticiones por minuto.
+      security: [{ IntegracionKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AltaUsuarioRegistro" }
+            example:
+              tipo: DOCENTE
+              codigo: MP2026
+              nombres: Mario
+              apellidos: Pineda
+              correo: mario.pineda@campus.edu
+      responses:
+        "201": &altaRegistroCreada
+          description: Cuenta creada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioRegistro" }
+        "200": &altaRegistroExistente
+          description: La misma alta ya se había recibido; se devuelve la cuenta existente
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioRegistro" }
+        "401": *llaveInvalida
+        "403": *llaveSinPermiso
+        "409": *duplicado
+        "422": &altaRegistroInvalida
+          description: >-
+            Datos inválidos, `tipo` ausente o distinto de ESTUDIANTE/DOCENTE, o se enviaron `roles` (`ERR_VALIDACION`),
+            o la unidad no es una facultad activa (`ERR_UNIDAD_INEXISTENTE`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429": *limiteIntegraciones
+        "503": *catalogosCaido
+
   /integraciones/registro/estudiantes:
     post:
-      tags: [Integracion Registro (B)]
-      summary: INT-01 Alta de estudiante desde Registro Académico
+      tags: [Integraciones (B)]
+      summary: INT-01 Alta de estudiante (ruta original)
       description: >-
-        Crea la cuenta en PENDIENTE con el rol ESTUDIANTE y origen REGISTRO, y programa el correo de activación.
-        Registro no elige roles. Es idempotente: si se reenvía la misma alta (mismo código y correo de una cuenta
-        que Registro creó), responde 200 con esa cuenta sin duplicarla ni reenviar el correo. Límite de 120
-        peticiones por minuto.
-      security: [{ RegistroKey: [] }]
+        Igual que POST /integraciones/registro/usuarios con `tipo` ESTUDIANTE fijo; aquí no se admite `tipo`.
+        Se conserva para no romper a quien ya la usa.
+      security: [{ IntegracionKey: [] }]
       requestBody:
         required: true
         content:
@@ -833,36 +995,14 @@ paths:
               nombres: Ana Sofía
               apellidos: Hernández
               correo: hm21001@campus.edu
-              unidad_id: e512111a-3255-42d7-be62-a58fd1b12e0e
       responses:
-        "201":
-          description: Cuenta creada
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/EstudianteRegistro" }
-        "200":
-          description: La misma alta ya se había recibido; se devuelve la cuenta existente
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/EstudianteRegistro" }
-        "401":
-          description: Llave ausente o inválida (`ERR_CREDENCIAL`)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "201": *altaRegistroCreada
+        "200": *altaRegistroExistente
+        "401": *llaveInvalida
+        "403": *llaveSinPermiso
         "409": *duplicado
-        "422":
-          description: >-
-            Datos inválidos o se enviaron `roles` (`ERR_VALIDACION`), o la unidad no es una facultad activa
-            (`ERR_UNIDAD_INEXISTENTE`)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorResponse" }
-        "429":
-          description: Más de 120 peticiones por minuto
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorLimite" }
+        "422": *altaRegistroInvalida
+        "429": *limiteIntegraciones
         "503": *catalogosCaido
 
   # ==================== SUBGRUPO CATÁLOGOS ====================
