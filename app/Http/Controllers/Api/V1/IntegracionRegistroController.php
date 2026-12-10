@@ -4,14 +4,15 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Exceptions\ActivacionNoEnviadaException;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Integraciones\AltaEstudianteRegistroRequest;
-use App\Http\Resources\EstudianteRegistroResource;
+use App\Http\Middleware\AutorizarClienteIntegracion;
+use App\Http\Requests\Integraciones\AltaUsuarioRegistroRequest;
+use App\Http\Resources\UsuarioRegistroResource;
 use App\Services\IntegracionRegistroService;
 use App\Support\ActorBitacora;
 use Illuminate\Http\JsonResponse;
 
 /**
- * INT-01: altas de estudiantes que envía el backend de Registro Académico.
+ * INT-01: altas de estudiantes y docentes que envía el backend de Registro Académico.
  */
 class IntegracionRegistroController extends Controller
 {
@@ -20,12 +21,13 @@ class IntegracionRegistroController extends Controller
     /**
      * 201 si la cuenta se creó (PENDIENTE, con correo de activación) y 200 si ya existía con el mismo código y correo.
      */
-    public function altaEstudiante(AltaEstudianteRegistroRequest $request): JsonResponse
+    public function alta(AltaUsuarioRegistroRequest $request): JsonResponse
     {
         $datos = $request->validated();
+        $cliente = $request->attributes->get(AutorizarClienteIntegracion::ATRIBUTO);
 
         try {
-            [$usuario, $creado] = $this->service->altaEstudiante(
+            [$usuario, $creado] = $this->service->alta(
                 [
                     'codigo' => $datos['codigo'],
                     'nombres' => $datos['nombres'],
@@ -33,13 +35,14 @@ class IntegracionRegistroController extends Controller
                     'correo' => $datos['correo'],
                     'unidad_id' => $datos['unidad_id'] ?? null,
                 ],
-                ActorBitacora::integracion('REGISTRO', $request),
+                $request->tipo(),
+                ActorBitacora::integracion($cliente->codigo, $request),
             );
         } catch (ActivacionNoEnviadaException $e) {
             // La cuenta se creó; el correo lo reenvía un administrador desde la PWA.
-            return (new EstudianteRegistroResource($e->usuario))->response()->setStatusCode(201);
+            return (new UsuarioRegistroResource($e->usuario))->response()->setStatusCode(201);
         }
 
-        return (new EstudianteRegistroResource($usuario))->response()->setStatusCode($creado ? 201 : 200);
+        return (new UsuarioRegistroResource($usuario))->response()->setStatusCode($creado ? 201 : 200);
     }
 }

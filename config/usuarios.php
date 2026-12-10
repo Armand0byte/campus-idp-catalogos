@@ -2,8 +2,8 @@
 
 return [
     /*
-     * INT-01: hashes SHA-256 de las llaves con las que Registro Académico da de alta estudiantes.
-     * Se generan con `php artisan usuarios:llave-registro`. Varias llaves separadas por comas.
+     * Llaves antiguas de Registro Académico (hashes SHA-256 separados por comas), anteriores a los clientes de
+     * integración. Las llaves nuevas se crean con `php artisan integraciones:crear-cliente` y viven en la base.
      */
     'integraciones' => [
         'registro' => [
