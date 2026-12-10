@@ -194,7 +194,12 @@ class UsuarioRepository
                 'roles',
                 fn (Builder $r) => $r->where('codigo', strtoupper($rol))
             ))
-            ->orderByDesc('created_at')
+            ->when($filtros['ids'] ?? null, fn (Builder $q, array $ids) => $q->whereIn('id', array_map('strtolower', $ids)))
+            ->when(
+                ($filtros['orden'] ?? null) === 'nombre',
+                fn (Builder $q) => $q->orderBy('apellidos')->orderBy('nombres'),
+                fn (Builder $q) => $q->orderByDesc('created_at'),
+            )
             ->orderBy('id')
             ->paginate($porPagina, ['*'], 'page', max((int) ($filtros['page'] ?? 1), 1));
     }

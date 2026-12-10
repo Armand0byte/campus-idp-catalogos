@@ -6,8 +6,10 @@ use App\Http\Controllers\Api\V1\CuentaCicloVidaController;
 use App\Http\Controllers\Api\V1\ImportacionUsuariosController;
 use App\Http\Controllers\Api\V1\IntegracionRegistroController;
 use App\Http\Controllers\Api\V1\UsuarioController;
+use App\Http\Controllers\Api\V1\DirectorioUsuariosController;
+use App\Http\Middleware\AutorizarClienteIntegracion;
 use App\Http\Middleware\AutorizarConsultaCatalogos;
-use App\Http\Middleware\AutorizarIntegracionRegistro;
+use App\Models\ClienteIntegracion;
 use Illuminate\Support\Facades\Route;
 
 // --- Estudiante A: autenticación ---
@@ -46,10 +48,22 @@ Route::prefix('v1/usuarios')->middleware(['jwt', 'rol:ADMIN', 'throttle:120,1'])
         ->middleware('throttle:20,1,reenvios'); // Cada reenvío manda un correo
 });
 
-// INT-01: Registro Académico da de alta estudiantes con su propia llave (nunca con sesión de usuario).
+// --- Estudiante B: integraciones con los sistemas del campus (llave X-API-Key de cada sistema, nunca sesión de usuario) ---
 // El límite va antes que la llave para frenar también los intentos con llaves inválidas (por IP).
-Route::prefix('v1/integraciones/registro')->middleware(['throttle:120,1,registro', AutorizarIntegracionRegistro::class])->group(function () {
-    Route::post('/estudiantes', [IntegracionRegistroController::class, 'altaEstudiante']);
+Route::prefix('v1/integraciones')->middleware('throttle:300,1,integraciones')->group(function () {
+    // Directorio de solo lectura: listas de docentes, estudiantes, buzones... enlazadas por el id del IdP.
+    Route::middleware(AutorizarClienteIntegracion::class.':'.ClienteIntegracion::PERMISO_DIRECTORIO)->group(function () {
+        Route::get('/usuarios', [DirectorioUsuariosController::class, 'listar']);
+        Route::get('/usuarios/{id}', [DirectorioUsuariosController::class, 'mostrar']);
+    });
+
+    // INT-01: Registro Académico da de alta estudiantes y docentes.
+    Route::prefix('registro')
+        ->middleware(['throttle:120,1,registro', AutorizarClienteIntegracion::class.':'.ClienteIntegracion::PERMISO_ALTA])
+        ->group(function () {
+            Route::post('/usuarios', [IntegracionRegistroController::class, 'alta']);
+            Route::post('/estudiantes', [IntegracionRegistroController::class, 'alta'])->defaults('tipo', 'ESTUDIANTE');
+        });
 });
 
 // --- Catálogos ---
