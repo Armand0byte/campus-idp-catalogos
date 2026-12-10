@@ -119,6 +119,11 @@ httpClient.interceptors.response.use(
                 mensajeApi ||
                 "Demasiadas solicitudes. Espera un momento e intenta de nuevo.",
             );
+        } else if (status === 503) {
+            toast.error(
+                mensajeApi ||
+                    "El servicio no está disponible temporalmente. Intenta de nuevo en unos minutos.",
+            );
         } else if (status >= 500) {
             toast.error(
                 "Error interno del servidor. Intenta nuevamente más tarde.",

@@ -11,6 +11,6 @@ return [
     'api_institucional' => [
         'url' => env('NOTIFICADOR_API_URL'),
         'api_key' => env('NOTIFICADOR_API_KEY'),
-        'timeout' => (int) env('NOTIFICADOR_API_TIMEOUT', 10),
+        'timeout' => (int) env('NOTIFICADOR_API_TIMEOUT', 5),
     ],
 ];

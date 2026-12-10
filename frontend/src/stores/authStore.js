@@ -35,7 +35,13 @@ export const useAuthStore = defineStore("auth", () => {
 
     async function clearLocalSession() {
         clearMemorySession();
-        await purgarTodoLocal();
+        try {
+            await purgarTodoLocal();
+        } catch (err) {
+            // Si IndexedDB falla (modo privado, cuota), el cierre de sesión debe seguir: lo importante es
+            // que el servidor revoque la sesión.
+            console.warn("No se pudo limpiar el almacenamiento local.", err);
+        }
     }
 
     async function logout() {

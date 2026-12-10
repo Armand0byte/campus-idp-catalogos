@@ -1,4 +1,5 @@
 import { openDB } from "idb";
+import { clearOfflineDb } from "@/services/offlineDb";
 
 const DB_NAME = "campus-idp-offline";
 const DB_VERSION = 1;
@@ -40,4 +41,6 @@ export async function purgarTodoLocal() {
     const db = await getOfflineDb();
     await db.clear("catalogos");
     await db.clear("meta");
+    // Segundo almacén (instantáneas de services/offlineDb.js): también debe quedar vacío al cerrar sesión.
+    await clearOfflineDb();
 }
