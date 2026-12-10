@@ -20,6 +20,7 @@ Route::prefix('v1/auth')->group(function () {
 
     Route::middleware('jwt')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
+        Route::post('/logout-all', [AuthController::class, 'logoutAll'])->middleware('throttle:5,1,logout-all');
         Route::post('/cambiar-clave', [AuthController::class, 'cambiarClave'])->middleware('throttle:5,1');
     });
 });

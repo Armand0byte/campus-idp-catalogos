@@ -1,0 +1,11 @@
+**/.env*
+.git
+**/node_modules
+vendor
+bootstrap/cache/*.php
+storage
+deploy/identidad-vpn
+frontend/dist*
+frontend/public/config.json
+tests
+.phpunit*

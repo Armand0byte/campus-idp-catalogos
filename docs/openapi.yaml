@@ -62,14 +62,11 @@ components:
             password: ["Debe tener al menos 12 caracteres."]
 
     ErrorLimite:
-      type: object
       description: >-
-        Respuesta 429 del limitador de peticiones de Laravel. A diferencia de ErrorResponse, no trae `error_code`;
+        Respuesta 429 del limitador de peticiones (`ERR_LIMITE_PETICIONES`);
         la cabecera `Retry-After` indica cuántos segundos esperar.
-      properties:
-        message:
-          type: string
-          example: Too Many Attempts.
+      allOf:
+        - $ref: '#/components/schemas/ErrorResponse'
 
     UsuarioResumen:
       type: object
