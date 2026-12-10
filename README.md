@@ -101,6 +101,14 @@ Con Docker Desktop en ejecución, abre **Terminal → Nueva terminal** en VS Cod
    php artisan serve --host=127.0.0.1 --port=8010
    ```
 
+9. **Iniciar el worker de correos.** Los correos de activación y recuperación salen por una cola Redis (`QUEUE_CONNECTION=redis`). Deja esta segunda terminal abierta; sin ella los correos no salen.
+
+   ```powershell
+   php artisan queue:work redis --queue=correos-prioritarios,correos-activacion
+   ```
+
+   El orden de `--queue` importa: primero se atienden las recuperaciones de contraseña. Si omites `--queue`, el worker mira solo la cola `default` y no envía nada. Cada envío espera como máximo 5 s (`NOTIFICADOR_API_TIMEOUT` y `MAIL_TIMEOUT`); si falla, el job se reintenta con espera creciente (3 intentos para recuperación; hasta 3 fallos en 12 h para activación). Los correos se ven en `storage/logs/laravel.log` (con `MAIL_MAILER=log`) o en Mailpit. Para trabajar sin worker pon `QUEUE_CONNECTION=sync` en tu `.env`: el envío ocurre dentro de la petición y no hay reintentos. Ejecuta `php artisan queue:failed` para ver los envíos que agotaron sus intentos.
+
 Abre [la pantalla inicial](http://127.0.0.1:8010) en el navegador. La [página de estado de Laravel](http://127.0.0.1:8010/up) debe mostrar **Application up**.
 
 En otra terminal comprueba que PostgreSQL y Redis estén saludables y que Laravel pueda conectarse a ambos.
@@ -123,7 +131,7 @@ Si PostgreSQL o Redis ya ocupan uno de esos puertos, cambia `DB_PORT` o `REDIS_P
 
 ## Iniciar el proyecto otro día
 
-Abre Docker Desktop, espera a que arranque el motor y abre el repositorio en VS Code. En la terminal PowerShell del proyecto, repite el comando **2** (`docker compose up -d --wait`) y luego el **8** (`php artisan serve --host=127.0.0.1 --port=8010`). Abre [la aplicación local](http://127.0.0.1:8010).
+Abre Docker Desktop, espera a que arranque el motor y abre el repositorio en VS Code. En la terminal PowerShell del proyecto, repite el comando **2** (`docker compose up -d --wait`) y luego el **8** (`php artisan serve --host=127.0.0.1 --port=8010`) y el **9** (el worker de correos). Abre [la aplicación local](http://127.0.0.1:8010).
 
 La configuración y la clave se conservan en `.env`. Después de actualizar el código, repite `composer install` o `npm.cmd ci` si cambian sus archivos de bloqueo, `php artisan migrate` si hay migraciones nuevas y `npm.cmd run build` si cambian los recursos del frontend.
 
