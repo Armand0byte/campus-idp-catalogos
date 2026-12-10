@@ -1,12 +1,18 @@
 {
   "info": {
     "name": "Campus IdP - API de identidad",
-    "description": "Pruebas de la API de identidad (docs/openapi.yaml). Selecciona un entorno (local o VPN), ejecuta primero '1. Autenticación / Login' y el token se guarda solo en {{access_token}}. Guía: docs/INTEGRACION-GRUPOS.md",
+    "description": "Pruebas de la API de identidad (docs/openapi.yaml). Carpetas 1 y 2: con usuario (token). Carpeta 3: con la llave de tu sistema (api_key). Selecciona un entorno (local o VPN), ejecuta primero '1. Autenticación / Login' y el token se guarda solo en {{access_token}}. Guía: docs/INTEGRACION-GRUPOS.md",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
     "type": "bearer",
-    "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
   },
   "event": [
     {
@@ -48,17 +54,34 @@
             }
           ],
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
             "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"correo\": \"{{correo}}\",\n  \"password\": \"{{password}}\"\n}"
             },
-            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
             "description": "CU-01. Devuelve el access token (JWT RS256, 15 min) y deja el refresh token en una cookie HttpOnly."
           }
         },
@@ -83,8 +106,22 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
             "description": "Lo que usan los otros grupos para saber quién es el usuario de un token: 200 con el usuario o 401 si el token expiró, fue revocado o la cuenta ya no está activa."
           }
         },
@@ -103,13 +140,30 @@
             }
           ],
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
             "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
             ],
-            "url": { "raw": "{{baseUrl}}/auth/refresh", "host": ["{{baseUrl}}"], "path": ["auth", "refresh"] },
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
             "description": "Usa la cookie refresh_token que Postman guardó en el Login. Rota la cookie y devuelve un access token nuevo."
           }
         },
@@ -129,8 +183,22 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{baseUrl}}/auth/logout", "host": ["{{baseUrl}}"], "path": ["auth", "logout"] },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
             "description": "Revoca el access token y la sesión de la cookie. Siempre 204."
           }
         }
@@ -160,17 +228,45 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/usuarios?buscar=&estado=&rol=&page=1&per_page=10",
-              "host": ["{{baseUrl}}"],
-              "path": ["usuarios"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios"
+              ],
               "query": [
-                { "key": "buscar", "value": "", "description": "Nombre, apellido, correo o código" },
-                { "key": "estado", "value": "", "description": "PENDIENTE, ACTIVO o INACTIVO" },
-                { "key": "rol", "value": "", "description": "ADMIN, SOPORTE, DOCENTE o ESTUDIANTE" },
-                { "key": "page", "value": "1" },
-                { "key": "per_page", "value": "10", "description": "Máximo 100" }
+                {
+                  "key": "buscar",
+                  "value": "",
+                  "description": "Nombre, apellido, correo o código"
+                },
+                {
+                  "key": "estado",
+                  "value": "",
+                  "description": "PENDIENTE, ACTIVO o INACTIVO"
+                },
+                {
+                  "key": "rol",
+                  "value": "",
+                  "description": "ADMIN, SOPORTE, DOCENTE o ESTUDIANTE"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "10",
+                  "description": "Máximo 100"
+                }
               ]
             }
           }
@@ -195,8 +291,22 @@
           ],
           "request": {
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{baseUrl}}/usuarios/roles", "host": ["{{baseUrl}}"], "path": ["usuarios", "roles"] },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/usuarios/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios",
+                "roles"
+              ]
+            },
             "description": "Roles que se pueden asignar: institucionales primero y luego los de cada grupo (G02_..., G04_...)."
           }
         },
@@ -204,8 +314,22 @@
           "name": "Facultades (desde Catálogos)",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{baseUrl}}/usuarios/unidades", "host": ["{{baseUrl}}"], "path": ["usuarios", "unidades"] },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/usuarios/unidades",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios",
+                "unidades"
+              ]
+            },
             "description": "Lista las facultades activas para usar su id como unidad_id. 503 ERR_CATALOGOS_NO_DISPONIBLE si Catálogos no responde."
           }
         },
@@ -229,14 +353,28 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"codigo\": \"PM{{$randomInt}}{{$randomInt}}\",\n  \"nombres\": \"Prueba\",\n  \"apellidos\": \"Postman\",\n  \"correo\": \"{{correo_prueba}}\",\n  \"roles\": [\"ESTUDIANTE\"]\n}"
             },
-            "url": { "raw": "{{baseUrl}}/usuarios", "host": ["{{baseUrl}}"], "path": ["usuarios"] },
+            "url": {
+              "raw": "{{baseUrl}}/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios"
+              ]
+            },
             "description": "Crea la cuenta en estado PENDIENTE y envía el correo de activación a correo_prueba (usa un correo tuyo). Opcional: \"unidad_id\" con el id de una facultad. Repetir con el mismo correo da 409 ERR_CORREO_DUPLICADO."
           }
         },
@@ -244,8 +382,22 @@
           "name": "Obtener usuario",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{baseUrl}}/usuarios/{{usuario_id}}", "host": ["{{baseUrl}}"], "path": ["usuarios", "{{usuario_id}}"] }
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/usuarios/{{usuario_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios",
+                "{{usuario_id}}"
+              ]
+            }
           }
         },
         {
@@ -253,11 +405,30 @@
           "request": {
             "method": "PATCH",
             "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"roles\": [\"ESTUDIANTE\", \"DOCENTE\"]\n}" },
-            "url": { "raw": "{{baseUrl}}/usuarios/{{usuario_id}}/roles", "host": ["{{baseUrl}}"], "path": ["usuarios", "{{usuario_id}}", "roles"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roles\": [\"ESTUDIANTE\", \"DOCENTE\"]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/usuarios/{{usuario_id}}/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios",
+                "{{usuario_id}}",
+                "roles"
+              ]
+            },
             "description": "Reemplaza todos los roles. Cierra las sesiones abiertas del usuario."
           }
         },
@@ -265,8 +436,23 @@
           "name": "Reenviar activación",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{baseUrl}}/usuarios/{{usuario_id}}/activacion", "host": ["{{baseUrl}}"], "path": ["usuarios", "{{usuario_id}}", "activacion"] },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/usuarios/{{usuario_id}}/activacion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios",
+                "{{usuario_id}}",
+                "activacion"
+              ]
+            },
             "description": "Solo cuentas PENDIENTE (si no, 409 ERR_USUARIO_NO_PENDIENTE)."
           }
         },
@@ -275,11 +461,30 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"motivo\": \"Prueba desde Postman\"\n}" },
-            "url": { "raw": "{{baseUrl}}/usuarios/{{usuario_id}}/baja", "host": ["{{baseUrl}}"], "path": ["usuarios", "{{usuario_id}}", "baja"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motivo\": \"Prueba desde Postman\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/usuarios/{{usuario_id}}/baja",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios",
+                "{{usuario_id}}",
+                "baja"
+              ]
+            },
             "description": "Deja la cuenta INACTIVO y revoca sus sesiones. No se puede deshacer desde la API."
           }
         },
@@ -287,25 +492,249 @@
           "name": "Importar CSV (alta masiva)",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Accept", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "archivo", "type": "file", "src": [], "description": "CSV con encabezado codigo,nombres,apellidos,correo,roles[,unidad_id]; roles separados por |" }
+                {
+                  "key": "archivo",
+                  "type": "file",
+                  "src": [],
+                  "description": "CSV con encabezado codigo,nombres,apellidos,correo,roles[,unidad_id]; roles separados por |"
+                }
               ]
             },
-            "url": { "raw": "{{baseUrl}}/usuarios/importaciones", "host": ["{{baseUrl}}"], "path": ["usuarios", "importaciones"] },
+            "url": {
+              "raw": "{{baseUrl}}/usuarios/importaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios",
+                "importaciones"
+              ]
+            },
             "description": "En Body > form-data selecciona el archivo en la fila 'archivo'. Máximo 2 MB y 5000 filas."
           }
         }
       ]
     },
     {
-      "name": "3. Integración Registro Académico (INT-01)",
-      "description": "Solo para el grupo de Registro. Usa la llave X-API-Key que se les entregó por un canal privado, nunca un token de usuario.",
+      "name": "3. Integraciones (llave del sistema)",
+      "description": "Para el backend de cada grupo. Usa la llave X-API-Key que el Grupo 01 le entregó a tu grupo por privado (variable api_key), nunca un token de usuario. El directorio lo pueden usar todos los grupos; las altas, solo Registro.",
+      "auth": {
+        "type": "apikey",
+        "apikey": [
+          {
+            "key": "key",
+            "value": "X-API-Key",
+            "type": "string"
+          },
+          {
+            "key": "value",
+            "value": "{{api_key}}",
+            "type": "string"
+          },
+          {
+            "key": "in",
+            "value": "header",
+            "type": "string"
+          }
+        ]
+      },
       "item": [
         {
-          "name": "Alta de estudiante",
+          "name": "Directorio: docentes activos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Solo docentes', () => r.data.forEach(u => pm.expect(u.roles).to.include('DOCENTE')));",
+                  "if (r.data.length) pm.environment.set('idp_id', r.data[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integraciones/usuarios?rol=DOCENTE&estado=ACTIVO&per_page=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integraciones",
+                "usuarios"
+              ],
+              "query": [
+                {
+                  "key": "rol",
+                  "value": "DOCENTE"
+                },
+                {
+                  "key": "estado",
+                  "value": "ACTIVO"
+                },
+                {
+                  "key": "per_page",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Lo que usa Cursos para el combo 'Elegir docente'. Guarda el id del primero en idp_id."
+          }
+        },
+        {
+          "name": "Directorio: buscar estudiantes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integraciones/usuarios?rol=ESTUDIANTE&buscar=&page=1&per_page=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integraciones",
+                "usuarios"
+              ],
+              "query": [
+                {
+                  "key": "rol",
+                  "value": "ESTUDIANTE"
+                },
+                {
+                  "key": "buscar",
+                  "value": "",
+                  "description": "Nombre, apellido, correo o código"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "20",
+                  "description": "Máximo 100"
+                }
+              ]
+            },
+            "description": "También acepta ids=id1,id2 (hasta 100) para traer varios usuarios de una vez."
+          }
+        },
+        {
+          "name": "Directorio: un usuario por idp_id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('No expone datos internos', () => pm.expect(pm.response.json()).to.not.have.property('motivo_baja'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integraciones/usuarios/{{idp_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integraciones",
+                "usuarios",
+                "{{idp_id}}"
+              ]
+            },
+            "description": "404 ERR_USUARIO_NO_ENCONTRADO si el id no existe."
+          }
+        },
+        {
+          "name": "Registro: alta de docente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 (creado) o 200 (ya existía)', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "pm.test('Tipo DOCENTE', () => pm.expect(pm.response.json().tipo).to.eql('DOCENTE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"DOCENTE\",\n  \"codigo\": \"DC{{$randomInt}}{{$randomInt}}\",\n  \"nombres\": \"Docente\",\n  \"apellidos\": \"Registro\",\n  \"correo\": \"{{correo_prueba}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/integraciones/registro/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integraciones",
+                "registro",
+                "usuarios"
+              ]
+            },
+            "description": "Solo la llave de Registro Académico (permiso usuarios.alta); las demás reciben 403. tipo: ESTUDIANTE o DOCENTE."
+          }
+        },
+        {
+          "name": "Registro: alta de estudiante",
           "event": [
             {
               "listen": "test",
@@ -318,25 +747,33 @@
             }
           ],
           "request": {
-            "auth": {
-              "type": "apikey",
-              "apikey": [
-                { "key": "key", "value": "X-API-Key", "type": "string" },
-                { "key": "value", "value": "{{registro_api_key}}", "type": "string" },
-                { "key": "in", "value": "header", "type": "string" }
-              ]
-            },
             "method": "POST",
             "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"codigo\": \"RG{{$randomInt}}{{$randomInt}}\",\n  \"nombres\": \"Estudiante\",\n  \"apellidos\": \"Registro\",\n  \"correo\": \"{{correo_prueba}}\"\n}"
+              "raw": "{\n  \"tipo\": \"ESTUDIANTE\",\n  \"codigo\": \"RG{{$randomInt}}{{$randomInt}}\",\n  \"nombres\": \"Estudiante\",\n  \"apellidos\": \"Registro\",\n  \"correo\": \"{{correo_prueba}}\"\n}"
             },
-            "url": { "raw": "{{baseUrl}}/integraciones/registro/estudiantes", "host": ["{{baseUrl}}"], "path": ["integraciones", "registro", "estudiantes"] },
-            "description": "Crea la cuenta con rol ESTUDIANTE y envía el correo de activación. Repetir con el mismo código y correo responde 200 con la misma cuenta. Sin llave o con una llave incorrecta: 401 ERR_CREDENCIAL."
+            "url": {
+              "raw": "{{baseUrl}}/integraciones/registro/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integraciones",
+                "registro",
+                "usuarios"
+              ]
+            },
+            "description": "Repetir con el mismo código y correo responde 200 con la misma cuenta."
           }
         }
       ]
@@ -359,10 +796,26 @@
             }
           ],
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
           }
         },
         {
@@ -372,18 +825,43 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('401 ERR_TOKEN_INVALIDO', () => {", "    pm.response.to.have.status(401);", "    pm.expect(pm.response.json().error_code).to.eql('ERR_TOKEN_INVALIDO');", "});"]
+                "exec": [
+                  "pm.test('401 ERR_TOKEN_INVALIDO', () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().error_code).to.eql('ERR_TOKEN_INVALIDO');",
+                  "});"
+                ]
               }
             }
           ],
           "request": {
             "auth": {
               "type": "bearer",
-              "bearer": [{ "key": "token", "value": "{{access_token}}x", "type": "string" }]
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}x",
+                  "type": "string"
+                }
+              ]
             },
             "method": "GET",
-            "header": [{ "key": "Accept", "value": "application/json" }],
-            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
           }
         },
         {
@@ -393,20 +871,40 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('401 ERR_CREDENCIAL', () => {", "    pm.response.to.have.status(401);", "    pm.expect(pm.response.json().error_code).to.eql('ERR_CREDENCIAL');", "});"]
+                "exec": [
+                  "pm.test('401 ERR_CREDENCIAL', () => {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().error_code).to.eql('ERR_CREDENCIAL');",
+                  "});"
+                ]
               }
             }
           ],
           "request": {
-            "auth": { "type": "noauth" },
-            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
             "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-API-Key", "value": "llave-incorrecta" }
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-API-Key",
+                "value": "llave-incorrecta"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{}" },
-            "url": { "raw": "{{baseUrl}}/integraciones/registro/estudiantes", "host": ["{{baseUrl}}"], "path": ["integraciones", "registro", "estudiantes"] }
+            "url": {
+              "raw": "{{baseUrl}}/integraciones/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integraciones",
+                "usuarios"
+              ]
+            }
           }
         }
       ]

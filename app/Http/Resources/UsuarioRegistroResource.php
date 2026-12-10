@@ -7,12 +7,12 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Respuesta de INT-01 para Registro Académico: solo lo que necesita para enlazar al estudiante con su cuenta.
- * No incluye roles, datos de baja ni campos de auditoría.
+ * Respuesta de INT-01 para Registro Académico: solo lo que necesita para enlazar a la persona con su cuenta.
+ * No incluye la lista de roles, datos de baja ni campos de auditoría.
  *
  * @mixin Usuario
  */
-class EstudianteRegistroResource extends JsonResource
+class UsuarioRegistroResource extends JsonResource
 {
     public static $wrap = null;
 
@@ -24,6 +24,7 @@ class EstudianteRegistroResource extends JsonResource
             'correo' => $this->correo,
             'nombres' => $this->nombres,
             'apellidos' => $this->apellidos,
+            'tipo' => $this->tieneRol('DOCENTE') ? 'DOCENTE' : 'ESTUDIANTE',
             'unidad_id' => $this->unidad_id,
             'estado' => $this->estado,
             'creado_en' => $this->created_at?->toIso8601String(),
