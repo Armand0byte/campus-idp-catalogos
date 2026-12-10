@@ -7,11 +7,19 @@
             </div>
 
             <nav class="sidebar-nav" aria-label="Menú principal">
-                <p class="nav-section">Gestión de cuentas</p>
-                <RouterLink v-for="item in menuVisible" :key="item.to" :to="item.to" class="nav-item"
+                <p class="nav-section">Mi cuenta</p>
+                <RouterLink v-for="item in menuCuenta" :key="item.to" :to="item.to" class="nav-item"
                     active-class="nav-item-active">
                     {{ item.label }}
                 </RouterLink>
+
+                <template v-if="menuVisible.length">
+                    <p class="nav-section">Gestión de cuentas</p>
+                    <RouterLink v-for="item in menuVisible" :key="item.to" :to="item.to" class="nav-item"
+                        active-class="nav-item-active">
+                        {{ item.label }}
+                    </RouterLink>
+                </template>
             </nav>
 
             <div class="sidebar-footer">
@@ -63,6 +71,12 @@ const usuarioActual = computed(() => {
         }
     );
 });
+
+// Opciones de la cuenta propia: las ve cualquier usuario autenticado.
+const menuCuenta = [
+    { label: "Mi perfil", to: "/app/perfil" },
+    { label: "Cambiar contraseña", to: "/app/seguridad/contrasena" },
+];
 
 // Mismos roles que exigen las rutas (router) y la API (/usuarios: solo ADMIN).
 const itemsMenu = [

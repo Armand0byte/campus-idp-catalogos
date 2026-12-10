@@ -52,7 +52,24 @@ const routes = [
         component: AdminLayout,
         meta: { requiresAuth: true },
         children: [
-            { path: "", redirect: "/app/usuarios" },
+            {
+                path: "",
+                // Quien administra usuarios entra a su lista; el resto, a su perfil.
+                redirect: () =>
+                    useAuthStore().roles.includes("ADMIN")
+                        ? "/app/usuarios"
+                        : "/app/perfil",
+            },
+            {
+                path: "perfil",
+                name: "perfil",
+                component: () => import("@/views/app/PerfilView.vue"),
+            },
+            {
+                path: "seguridad/contrasena",
+                name: "cambiar-clave",
+                component: () => import("@/views/app/CambiarClaveView.vue"),
+            },
             {
                 path: "usuarios",
                 name: "usuarios-lista",
