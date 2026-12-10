@@ -196,13 +196,15 @@ class St05ActivarCuentaTest extends TestCase
         $this->assertSame('PENDIENTE', $u->fresh()->estado);
     }
 
-    public function test_payload_sin_token_o_con_token_corto_responde_422(): void
+    public function test_payload_sin_token_o_con_token_corto_responde_422_de_token_no_de_politica(): void
     {
+        // D-02: antes salía ERR_POLITICA_CLAVE con un mensaje sobre la contraseña, aunque la clave fuera buena.
         $this->postJson('/api/v1/cuenta/activar', [
             'password_nueva' => self::CLAVE, 'password_confirmacion' => self::CLAVE,
-        ])->assertStatus(422);
+        ])->assertStatus(422)->assertJsonPath('error_code', 'ERR_VALIDACION')->assertJsonStructure(['detalle' => ['token']]);
 
-        $this->activar('corto')->assertStatus(422);
+        $this->activar('corto')->assertStatus(422)->assertJsonPath('error_code', 'ERR_VALIDACION');
+        $this->activar('corto', 'debil')->assertStatus(422)->assertJsonPath('error_code', 'ERR_VALIDACION');
     }
 
     public function test_cuenta_dada_de_baja_antes_de_activar_no_se_reactiva_con_el_enlace(): void

@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from "vue-router";
 import { useAuthStore } from "@/stores/authStore";
 import { restaurarSesion } from "@/services/authService";
 import { destinoSeguro } from "@/utils/redirect";
+import { rutaDeInicio } from "@/utils/inicio";
 
 import PublicLayout from "@/layouts/PublicLayout.vue";
 import AdminLayout from "@/layouts/AdminLayout.vue";
@@ -54,11 +55,11 @@ const routes = [
         children: [
             {
                 path: "",
-                // Quien administra usuarios entra a su lista; el resto, a su perfil.
-                redirect: () =>
-                    useAuthStore().roles.includes("ADMIN")
-                        ? "/app/usuarios"
-                        : "/app/perfil",
+                name: "inicio",
+                component: { render: () => null },
+                // Un `redirect` se resuelve antes de los guards globales, o sea antes de restaurar la sesión
+                // (al recargar los roles aún están vacíos). `beforeEnter` corre después de restaurarla.
+                beforeEnter: () => rutaDeInicio(useAuthStore().roles),
             },
             {
                 path: "perfil",
