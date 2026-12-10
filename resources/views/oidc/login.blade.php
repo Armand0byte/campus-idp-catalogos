@@ -24,7 +24,7 @@
     </label>
     @error('correo')<div class="err" role="alert">{{ $message }}</div>@enderror
     <button type="submit">Entrar</button>
-    <p><a href="{{ config('app.pwa_url') }}/recuperar">¿Olvidaste tu contraseña?</a></p>
+    <p><a href="{{ config('notificaciones.frontend_url') }}/recuperar">¿Olvidaste tu contraseña?</a></p>
   </form>
 </body>
 </html>

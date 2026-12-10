@@ -5,6 +5,11 @@ use App\Services\CuentaCicloVidaService;
 use App\Services\NotificacionCuentaService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schedule;
+
+Schedule::call(fn () => DB::table('oidc_authorization_codes')->where('expires_at', '<=', time())->delete())
+    ->name('oidc:eliminar-codigos-expirados')->hourly()->onOneServer();
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());

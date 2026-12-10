@@ -72,6 +72,17 @@ class AuthTest extends TestCase
         $this->withToken($t)->getJson('/api/v1/auth/me')->assertStatus(401);
     }
 
+    public function test_limite_de_login_devuelve_429_en_el_contrato_api(): void
+    {
+        $this->usuario();
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->postJson('/api/v1/auth/login', ['correo' => 'a@campus.test', 'password' => 'incorrecta'])
+                ->assertUnauthorized();
+        }
+        $this->entrar()->assertStatus(429)->assertHeader('Retry-After')
+            ->assertJsonPath('error_code', 'ERR_LIMITE_PETICIONES');
+    }
+
     public function test_refresh_rota_y_la_reutilizacion_revoca_la_familia(): void
     {
         $this->usuario();
@@ -96,15 +107,17 @@ class AuthTest extends TestCase
 
     public function test_cambiar_clave_revoca_tokens_anteriores_y_entrega_sesion_nueva(): void
     {
+        $this->freezeTime();
         $this->usuario();
         $viejo = $this->entrar()->json('access_token');
-        sleep(1); // iat distinto al del token nuevo
 
         $r = $this->withToken($viejo)->postJson('/api/v1/auth/cambiar-clave', [
             'password_actual' => self::CLAVE, 'password_nueva' => 'Otra-Clave-Valida-456!',
             'password_confirmacion' => 'Otra-Clave-Valida-456!',
         ])->assertOk();
 
+        $tokens = app(\App\Services\TokenService::class);
+        $this->assertSame($tokens->decodificarAccess($viejo)->iat, $tokens->decodificarAccess($r->json('access_token'))->iat);
         $this->withToken($viejo)->getJson('/api/v1/auth/me')->assertStatus(401);
         $this->withToken($r->json('access_token'))->getJson('/api/v1/auth/me')->assertOk();
     }

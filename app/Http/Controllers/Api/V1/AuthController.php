@@ -5,19 +5,23 @@ namespace App\Http\Controllers\Api\V1;
 use App\Exceptions\AuthException;
 use App\Http\Controllers\Controller;
 use App\Models\Usuario;
+use App\Repositories\BitacoraRepository;
 use App\Services\CredencialesService;
 use App\Services\TokenService;
+use App\Support\ActorBitacora;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
+use Symfony\Component\HttpFoundation\Response;
 
 class AuthController extends Controller
 {
     public function __construct(
         private readonly TokenService $tokens,
         private readonly CredencialesService $credenciales,
+        private readonly BitacoraRepository $bitacora,
     ) {}
 
     /** CU-01  POST /api/v1/auth/login */
@@ -29,6 +33,7 @@ class AuthController extends Controller
         ], 'ERR_VALIDACION', 'Ingresa tu correo y contraseña.');
 
         $usuario = $this->credenciales->verificar($d['correo'], $d['password']);
+        $this->bitacora->registrar(ActorBitacora::usuario($usuario->id, $request), 'INICIO_SESION', 'usuario', $usuario->id, ['canal' => 'PWA']);
         return $this->sesion($usuario, $this->tokens->crearRefresh($usuario, $request));
     }
 
@@ -56,7 +61,8 @@ class AuthController extends Controller
             $this->tokens->revocarFamiliaPorToken($plain);
         }
         if ($jwt = $request->bearerToken()) {
-            try { $this->tokens->revocarAccess($this->tokens->decodificarAccess($jwt)); } catch (\Throwable) {}
+            try { $claims = $this->tokens->decodificarAccess($jwt); } catch (\UnexpectedValueException|AuthException) {}
+            if (isset($claims)) $this->tokens->revocarAccess($claims);
         }
         return response()->noContent()->withCookie($this->cookie('', -2880));
     }
@@ -65,6 +71,13 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         return response()->json(['usuario' => $this->payloadUsuario($request->user())]);
+    }
+
+    public function logoutAll(Request $request): Response
+    {
+        $this->tokens->revocarTodosDeUsuario($request->user()->id);
+
+        return response()->noContent()->withCookie($this->cookie('', -2880));
     }
 
     /** CU-02  POST /api/v1/auth/cambiar-clave */
@@ -87,6 +100,7 @@ class AuthController extends Controller
 
         // Cierra todas las sesiones (refresh + access vivos) y abre una nueva para este dispositivo.
         $this->tokens->revocarTodosDeUsuario($usuario->id);
+        $usuario->refresh();
         return $this->sesion($usuario, $this->tokens->crearRefresh($usuario, $request),
             ['mensaje' => 'Contraseña actualizada. Se cerraron tus otras sesiones.']);
     }

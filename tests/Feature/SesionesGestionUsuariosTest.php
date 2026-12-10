@@ -11,7 +11,6 @@ use Firebase\JWT\Key;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Tests\Concerns\AutenticaConJwt;
 use Tests\TestCase;
@@ -77,7 +76,7 @@ class SesionesGestionUsuariosTest extends TestCase
         $this->actuarComo($this->admin)->postJson("/api/v1/usuarios/{$ana->id}/baja")->assertOk();
 
         $this->assertSame(0, RefreshToken::where('usuario_id', $ana->id)->whereNull('revocado_en')->count());
-        $this->assertNotNull(Cache::get('jwt:valido_desde:'.$ana->id));
+        $this->assertSame(1, (int) $ana->refresh()->generacion_sesion);
         $this->withToken($jwtAna)->getJson('/api/v1/auth/me')->assertStatus(401);
     }
 
@@ -93,10 +92,7 @@ class SesionesGestionUsuariosTest extends TestCase
 
         $this->assertSame(0, RefreshToken::where('usuario_id', $otro->id)->whereNull('revocado_en')->count());
 
-        // Su token anterior ya no administra usuarios: 401 si la revocación lo alcanza (emitido en un segundo
-        // anterior) o 403 porque los roles se leen de la base de datos en cada petición.
-        $estado = $this->withToken($jwtOtro)->getJson('/api/v1/usuarios')->status();
-        $this->assertContains($estado, [401, 403]);
+        $this->withToken($jwtOtro)->getJson('/api/v1/usuarios')->assertUnauthorized();
     }
 
     public function test_un_cambio_de_roles_sin_diferencias_no_revoca_sesiones(): void

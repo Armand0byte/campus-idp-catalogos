@@ -32,43 +32,70 @@ class TokenService
     /* ---------- Access token (JWT RS256; en la PWA vive solo en memoria) ---------- */
 
     /** @return array{0:string,1:int,2:string} [jwt, expires_in, jti] */
-    public function emitirAccessToken(Usuario $u): array
+    public function emitirAccessToken(Usuario $u, array $oidc = []): array
     {
-        $now = time();
+        $now = now()->getTimestamp();
         $ttl = config('oidc.access_ttl');
         $rol = $this->rol($u);
         $jti = (string) Str::uuid();
 
         $payload = [
-            'iss' => config('oidc.issuer'), 'aud' => config('oidc.audience'),
+            'iss' => config('oidc.issuer'), 'aud' => $this->audiencia($oidc !== []),
             'sub' => (string) $u->id,
             'iat' => $now, 'nbf' => $now, 'exp' => $now + $ttl, 'jti' => $jti,
             'correo' => $u->correo, 'rol' => $rol, 'roles' => $this->roles($u),
+            'gen' => (int) $u->generacion_sesion,
         ];
-        return [JWT::encode($payload, $this->privada(), 'RS256', config('oidc.kid')), $ttl, $jti];
+        return [JWT::encode($payload + $oidc, $this->privada(), 'RS256', config('oidc.kid')), $ttl, $jti];
     }
 
-    public function emitirIdToken(Usuario $u, string $clientId, ?string $nonce): string
+    public function emitirIdToken(Usuario $u, string $clientId, ?string $nonce, int $authTime, array $scopes): string
     {
-        $now = time();
+        $now = now()->getTimestamp();
         $p = [
             'iss' => config('oidc.issuer'), 'aud' => $clientId, 'sub' => (string) $u->id,
-            'iat' => $now, 'exp' => $now + 300, 'auth_time' => $now,
-            'email' => $u->correo, 'given_name' => $u->nombres, 'family_name' => $u->apellidos,
-            'name' => trim("$u->nombres $u->apellidos"), 'rol' => $this->rol($u),
+            'iat' => $now, 'exp' => $now + 300, 'auth_time' => $authTime,
         ];
-        if ($nonce) $p['nonce'] = $nonce;
+        if ($nonce !== null) $p['nonce'] = $nonce;
+        $p += $this->perfilOidc($u, $scopes);
         return JWT::encode($p, $this->privada(), 'RS256', config('oidc.kid'));
     }
 
-    public function decodificarAccess(string $jwt): object
+    public function perfilOidc(Usuario $usuario, array $scopes): array
     {
+        $claims = ['sub' => (string) $usuario->id];
+        if (in_array('profile', $scopes, true)) {
+            $claims += [
+                'name' => trim("$usuario->nombres $usuario->apellidos"),
+                'given_name' => $usuario->nombres, 'family_name' => $usuario->apellidos,
+                'rol' => $this->rol($usuario), 'roles' => $this->roles($usuario),
+            ];
+        }
+        if (in_array('email', $scopes, true)) {
+            $claims['email'] = $usuario->correo;
+        }
+        return $claims;
+    }
+
+    public function decodificarAccess(string $jwt, bool $userinfo = false): object
+    {
+        if (strlen($jwt) > 16384 || ! preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/D', $jwt)) {
+            throw new AuthException('ERR_TOKEN_INVALIDO', 'Token no válido.', 401);
+        }
         JWT::$leeway = 5;
         $c = JWT::decode($jwt, new Key($this->publica(), 'RS256'));
-        if (($c->iss ?? null) !== config('oidc.issuer') || ($c->aud ?? null) !== config('oidc.audience')) {
+        if (($c->iss ?? null) !== config('oidc.issuer') || ($c->aud ?? null) !== $this->audiencia($userinfo)
+            || ! is_string($c->jti ?? null) || ! Str::isUuid($c->jti)
+            || ! is_string($c->sub ?? null) || ! Str::isUuid($c->sub)
+            || ! is_int($c->exp ?? null) || ! is_int($c->iat ?? null)) {
             throw new AuthException('ERR_TOKEN_INVALIDO', 'Token no válido.', 401);
         }
         return $c;
+    }
+
+    private function audiencia(bool $userinfo): string
+    {
+        return $userinfo ? config('oidc.issuer').'/oidc/userinfo' : config('oidc.audience');
     }
 
     /** Lista negra de un access token concreto hasta su expiración natural. */
@@ -78,8 +105,9 @@ class TokenService
     }
 
     /** ¿Este access token fue revocado individualmente o emitido antes de un "cerrar todas las sesiones"? */
-    public function estaRevocado(object $claims): bool
+    public function estaRevocado(object $claims, Usuario $usuario): bool
     {
+        if ((int) ($claims->gen ?? 0) !== (int) $usuario->generacion_sesion) return true;
         if (Cache::has('jwt:revocado:' . $claims->jti)) return true;
         $desde = Cache::get('jwt:valido_desde:' . $claims->sub);
         return $desde !== null && $claims->iat < $desde;
@@ -94,6 +122,7 @@ class TokenService
             'usuario_id' => $u->id,
             'familia_id' => $familia ?? (string) Str::uuid(),
             'token_hash' => hash('sha256', $plain),
+            'generacion_sesion' => (int) $u->generacion_sesion,
             'ip'         => $r->ip(),
             'user_agent' => Str::limit((string) $r->userAgent(), 250, ''),
             'expira_en'  => now()->addSeconds(config('oidc.refresh_ttl')),
@@ -117,7 +146,8 @@ class TokenService
                 return null;
             }
             $usuario = Usuario::find($rt->usuario_id);
-            if (! $usuario || $usuario->estado !== 'ACTIVO') return null;
+            if (! $usuario || $usuario->estado !== 'ACTIVO'
+                || (int) $usuario->generacion_sesion !== (int) $rt->generacion_sesion) return null;
 
             $rt->update(['usado_en' => now()]);
             return [$usuario, $this->crearRefresh($usuario, $r, $rt->familia_id)];
@@ -142,9 +172,11 @@ class TokenService
      */
     public function revocarTodosDeUsuario(string $usuarioId): void
     {
-        RefreshToken::where('usuario_id', $usuarioId)->whereNull('revocado_en')
-            ->update(['revocado_en' => now()]);
-        Cache::put('jwt:valido_desde:' . $usuarioId, time(), config('oidc.access_ttl') + 60);
+        DB::transaction(function () use ($usuarioId) {
+            Usuario::whereKey($usuarioId)->increment('generacion_sesion');
+            RefreshToken::where('usuario_id', $usuarioId)->whereNull('revocado_en')
+                ->update(['revocado_en' => now()]);
+        }, 3);
     }
 
     /* ---------- JWKS ---------- */
