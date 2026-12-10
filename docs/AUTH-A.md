@@ -1,5 +1,8 @@
 # Estudiante A — Autenticación, OIDC y sesiones
 
+Para el proveedor OIDC integrado y su despliegue actual, usa la [guía de Campus](OIDC-CAMPUS.md).
+Los pasos de copia del documento histórico no se aplican sobre esa implementación.
+
 ## 1. Dependencias y llaves
 ```bash
 composer install          # firebase/php-jwt ya está en composer.json

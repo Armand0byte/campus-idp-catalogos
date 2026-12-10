@@ -1,0 +1,87 @@
+name: campus-idp-cluster
+
+x-app: &app
+  image: campus-idp/app:local
+  pull_policy: never
+  dns_opt:
+    - timeout:1
+    - attempts:1
+  env_file: ${CAMPUS_CLUSTER_ENV_FILE:-../../.env.cluster}
+  volumes:
+    - "${CAMPUS_OIDC_KEYS_DIR:?Indica el directorio de claves OIDC}:/run/campus-oidc:ro"
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:?Configura DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME:?Configura DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Configura DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:8-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Configura REDIS_PASSWORD}
+    command: ["sh", "-ec", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  migrate:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: deploy/cluster/Dockerfile
+      target: app
+    command: ["php", "artisan", "migrate", "--force", "--no-interaction"]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  app1:
+    <<: *app
+  app2:
+    <<: *app
+  app3:
+    <<: *app
+  scheduler:
+    <<: *app
+    command: ["php", "artisan", "schedule:work"]
+    healthcheck:
+      disable: true
+  gateway:
+    build:
+      context: ../..
+      dockerfile: deploy/cluster/Dockerfile
+      target: gateway
+    ports:
+      - "${CAMPUS_BIND_IP:-127.0.0.1}:${CAMPUS_HTTPS_PORT:-8445}:8444"
+    volumes:
+      - "${CAMPUS_TLS_DIR:?Indica el directorio TLS}/catalogos.crt:/run/campus-tls/catalogos.crt:ro"
+      - "${CAMPUS_TLS_DIR:?Indica el directorio TLS}/catalogos.key:/run/campus-tls/catalogos.key:ro"
+    depends_on:
+      app1:
+        condition: service_healthy
+      app2:
+        condition: service_healthy
+      app3:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:

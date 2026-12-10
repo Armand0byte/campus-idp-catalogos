@@ -19,6 +19,13 @@ class AuthException extends RuntimeException
 
     public function render($request): JsonResponse
     {
+        if ($request->is('oidc/userinfo')) {
+            return response()->json(['error' => 'invalid_token'], 401, [
+                'WWW-Authenticate' => 'Bearer error="invalid_token"',
+                'Cache-Control' => 'no-store',
+            ]);
+        }
+
         return response()->json([
             'error_code' => $this->errorCode,
             'mensaje'    => $this->getMessage(),
