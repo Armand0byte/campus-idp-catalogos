@@ -70,6 +70,7 @@
 </template>
 
 <script setup>
+import { mensajeDeError } from "@/utils/errores";
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 import { cuentaService } from "@/services/cuentaService";
@@ -126,9 +127,10 @@ async function enviar() {
         passwordNueva.value = "";
         passwordConfirmacion.value = "";
     } catch (err) {
-        errorMensaje.value =
-            err.response?.data?.mensaje ||
-            "No se pudo activar la cuenta. Verifica tu conexión o solicita un nuevo enlace.";
+        errorMensaje.value = mensajeDeError(
+            err,
+            "No se pudo activar la cuenta. Solicita un nuevo enlace.",
+        );
     } finally {
         cargando.value = false;
     }

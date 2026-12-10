@@ -76,6 +76,7 @@
 </template>
 
 <script setup>
+import { mensajeDeError } from "@/utils/errores";
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 import { cuentaService } from "@/services/cuentaService";
@@ -141,9 +142,10 @@ async function enviar() {
             "ERR_TOKEN_EXPIRADO",
             "ERR_TOKEN_USADO",
         ].includes(code);
-        errorMensaje.value =
-            err.response?.data?.mensaje ||
-            "No se pudo restablecer la contraseña. Intenta solicitar un nuevo enlace.";
+        errorMensaje.value = mensajeDeError(
+            err,
+            "No se pudo restablecer la contraseña. Intenta solicitar un nuevo enlace.",
+        );
     } finally {
         cargando.value = false;
     }
