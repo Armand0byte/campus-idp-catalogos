@@ -18,6 +18,12 @@ export async function cambiarClave({ passwordActual, passwordNueva, passwordConf
     return data;
 }
 
+/** Datos vigentes de la cuenta autenticada (GET /auth/me). */
+export async function obtenerPerfil() {
+    const { data } = await httpClient.get("/auth/me");
+    return data.usuario;
+}
+
 /** Al recargar la PWA el token (solo en RAM) se pierde: se recupera con la cookie. Silencioso. */
 export async function restaurarSesion() {
     try {

@@ -34,5 +34,17 @@ services:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 
+  # Worker de correos (cola Redis). Descomenta cuando exista la imagen de la aplicación (Dockerfile del
+  # clúster): reutiliza esa imagen y su .env, y lo único distinto es el comando. Corre una copia por nodo.
+  # queue:
+  #   image: campus-idp-app:latest
+  #   command: php artisan queue:work redis --queue=correos-prioritarios,correos-activacion --sleep=3
+  #   restart: unless-stopped
+  #   depends_on:
+  #     redis:
+  #       condition: service_healthy
+  #     postgres:
+  #       condition: service_healthy
+
 volumes:
   postgres_data:

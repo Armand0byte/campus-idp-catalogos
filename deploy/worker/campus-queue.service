@@ -1,0 +1,16 @@
+# Worker de correos para un nodo de aplicación sin Docker (copiar a /etc/systemd/system/).
+# Ajusta WorkingDirectory y User; el .env del nodo ya apunta al Redis y a la BD compartidos.
+#   sudo systemctl daemon-reload && sudo systemctl enable --now campus-queue
+[Unit]
+Description=Campus IdP - worker de correos (cola Redis)
+After=network.target redis.service
+
+[Service]
+User=www-data
+WorkingDirectory=/var/www/campus-idp
+ExecStart=/usr/bin/php artisan queue:work redis --queue=correos-prioritarios,correos-activacion --sleep=3 --max-time=3600
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

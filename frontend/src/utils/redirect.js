@@ -1,5 +1,5 @@
 // Solo rutas internas: evita open redirect (//evil.com, https://...)
-export function destinoSeguro(valor, porDefecto = "/app/usuarios") {
+export function destinoSeguro(valor, porDefecto = "/app") {
     return typeof valor === "string" && valor.startsWith("/") && !valor.startsWith("//")
         ? valor
         : porDefecto;
