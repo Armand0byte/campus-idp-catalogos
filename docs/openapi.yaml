@@ -338,6 +338,45 @@ paths:
         "204":
           description: Sesión cerrada correctamente
 
+  /auth/sesiones:
+    get:
+      tags: [Autenticacion (A)]
+      summary: RF-12 Sesiones abiertas del titular (una por dispositivo)
+      description: |
+        Lista las sesiones vigentes (refresh tokens sin revocar ni expirar de la generación actual).
+        `actual` marca la sesión de quien consulta, según la cookie de refresh que envía el navegador.
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200":
+          description: Lista de sesiones, de la más reciente a la más antigua
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        iniciada_en: { type: string, format: date-time }
+                        ultimo_uso_en: { type: string, format: date-time }
+                        ip: { type: string, nullable: true }
+                        dispositivo: { type: string, nullable: true, description: User-Agent }
+                        actual: { type: boolean }
+        "401": { description: Token ausente, inválido o revocado }
+
+  /auth/logout-all:
+    post:
+      tags: [Autenticacion (A)]
+      summary: RF-12 Cierre global de sesiones del titular
+      description: Revoca todos los refresh tokens y los access tokens ya emitidos (incluidos los de OIDC).
+      security: [{ BearerAuth: [] }]
+      responses:
+        "204": { description: Todas las sesiones quedaron cerradas }
+        "401": { description: Token ausente, inválido o revocado }
+
   /auth/cambiar-clave:
     post:
       tags: [Autenticacion (A)]

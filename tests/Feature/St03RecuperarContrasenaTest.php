@@ -184,8 +184,7 @@ class St03RecuperarContrasenaTest extends TestCase
         $this->withToken($viejo)->getJson('/api/v1/auth/me')->assertOk();
 
         $token = $this->token($u, now()->addMinutes(30));
-        // La revocación compara el `iat` del JWT con time() real (travel() no lo mueve): se espera 1 s real.
-        sleep(1);
+        // Sin espera: la revocación usa un contador de generación en BD, no la hora (D-03).
         $this->restablecer($token)->assertOk();
 
         $this->withToken($viejo)->getJson('/api/v1/auth/me')
@@ -343,11 +342,8 @@ class St03RecuperarContrasenaTest extends TestCase
 
     public function test_d_04_el_limite_de_recuperar_no_se_gasta_con_las_llamadas_a_otras_rutas(): void
     {
-        // DEFECTO D-04 ABIERTO: los `throttle:N,1` sin nombre comparten un único contador por IP, así que seis
-        // intentos de activar dejan sin cupo a /cuenta/recuperar (límite 5). Con el parche
-        // `opcional-fix-limites-compartidos.patch` (un nombre por ruta) pasa. Al aplicarlo, borra el skip.
-        $this->markTestSkipped('D-04: los límites de peticiones sin nombre comparten contador (ver parche opcional).');
-
+        // D-04: los `throttle:N,1` sin nombre compartían un solo contador por IP; seis intentos de activar
+        // dejaban sin cupo a /cuenta/recuperar (límite 5). Cada ruta lleva ahora su propio nombre.
         for ($i = 0; $i < 6; $i++) {
             $this->postJson('/api/v1/cuenta/activar', [
                 'token' => str_repeat('a', 64), 'password_nueva' => self::CLAVE_NUEVA, 'password_confirmacion' => self::CLAVE_NUEVA,

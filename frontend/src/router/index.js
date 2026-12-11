@@ -67,6 +67,11 @@ const routes = [
                 component: () => import("@/views/app/PerfilView.vue"),
             },
             {
+                path: "seguridad/sesiones",
+                name: "sesiones",
+                component: () => import("@/views/app/SesionesView.vue"),
+            },
+            {
                 path: "seguridad/contrasena",
                 name: "cambiar-clave",
                 component: () => import("@/views/app/CambiarClaveView.vue"),

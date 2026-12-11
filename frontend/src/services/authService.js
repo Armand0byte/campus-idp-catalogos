@@ -24,6 +24,21 @@ export async function obtenerPerfil() {
     return data.usuario;
 }
 
+/** RF-12. Sesiones (una por dispositivo) abiertas del titular; `actual` marca la de este navegador. */
+export async function listarSesiones() {
+    const { data } = await httpClient.get("/auth/sesiones");
+    return data.data;
+}
+
+/**
+ * RF-12. Cierre global: revoca todas las sesiones (también los accesos de otras aplicaciones del campus).
+ * La de este navegador deja de valer, así que se limpia el estado local; no hace falta llamar a /auth/logout.
+ */
+export async function cerrarTodasLasSesiones() {
+    await httpClient.post("/auth/logout-all");
+    await useAuthStore().clearLocalSession();
+}
+
 /** Al recargar la PWA el token (solo en RAM) se pierde: se recupera con la cookie. Silencioso. */
 export async function restaurarSesion() {
     try {
