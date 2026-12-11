@@ -103,6 +103,7 @@
 </template>
 
 <script setup>
+import { mensajeDeError } from "@/utils/errores";
 import { computed, ref } from "vue";
 import { usuariosService } from "@/services/usuariosService";
 import { useNetworkStore } from "@/stores/networkStore";
@@ -165,7 +166,7 @@ async function procesarImportacion() {
     try {
         resultado.value = await usuariosService.importarCsv(archivo.value);
     } catch (err) {
-        error.value = err.response?.data?.mensaje || "No se pudo procesar el archivo CSV.";
+        error.value = mensajeDeError(err, "No se pudo procesar el archivo CSV.");
         detalleError.value = describirDetalle(err.response?.data?.detalle);
     } finally {
         subiendo.value = false;

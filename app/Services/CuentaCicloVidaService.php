@@ -7,6 +7,7 @@ use App\Models\TokenCuenta;
 use App\Models\Usuario;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -31,7 +32,16 @@ class CuentaCicloVidaService
             return;
         }
 
-        $this->notificaciones->programarRecuperacion($usuario->id, $usuario->correo, $usuario->nombres);
+        // Con cola `sync` el envío corre dentro de la petición: un SMTP caído no puede devolver 500
+        // (ni delatar que el correo existe). Con cola real el job se reintenta solo.
+        try {
+            $this->notificaciones->programarRecuperacion($usuario->id, $usuario->correo, $usuario->nombres);
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo programar el correo de recuperación.', [
+                'usuario_id' => $usuario->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     public function validarToken(string $tokenPlano, string $tipo): TokenCuenta

@@ -9,6 +9,7 @@
 //   3. API_REAL_URL=http://127.0.0.1:8010/api/v1 API_REAL_FIXTURES=/tmp/fixtures.json npm run test:api
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import axios from "axios";
 import { createPinia, setActivePinia } from "pinia";
 
 // El router real necesita un navegador; aquí solo importa que el interceptor pueda llamarlo.
@@ -17,7 +18,8 @@ vi.mock("@/router", () => ({
 }));
 
 import { getRuntimeConfig } from "@/config/runtimeConfig";
-import { cambiarClave, iniciarSesion, obtenerPerfil } from "@/services/authService";
+import { cambiarClave, cerrarTodasLasSesiones, iniciarSesion, listarSesiones, obtenerPerfil } from "@/services/authService";
+import { consultarCatalogo } from "@/services/catalogosService";
 import { cuentaService } from "@/services/cuentaService";
 import { usuariosService } from "@/services/usuariosService";
 import { useAuthStore } from "@/stores/authStore";
@@ -26,6 +28,11 @@ import { codigoDeError, mensajeDeError } from "@/utils/errores";
 const URL_API = process.env.API_REAL_URL;
 const RUTA_FIXTURES = process.env.API_REAL_FIXTURES;
 const hay = Boolean(URL_API && RUTA_FIXTURES);
+
+/** GET /auth/me con un token dado, sin el interceptor de renovación de sesión. */
+function obtenerPerfilConToken(token) {
+    return axios.get(`${getRuntimeConfig().apiBaseUrl}/auth/me`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+}
 
 /** Ejecuta una llamada que debe fallar y devuelve el error de axios. */
 async function falla(promesa) {
@@ -162,5 +169,46 @@ describe.skipIf(!hay)("frontend ↔ API real (sin mocks)", () => {
         const vieja = await falla(iniciarSesion(fx.cambia.correo, fx.clave));
         expect(vieja.response.status).toBe(401);
         expect((await iniciarSesion(fx.cambia.correo, nueva)).access_token).toBeTruthy();
+    });
+
+    it("RF-12: lista las sesiones abiertas y el cierre global las revoca todas", async () => {
+        // Dos sesiones del mismo usuario (el cliente de pruebas no guarda cookies, así que ninguna es `actual`).
+        await iniciarSesion(fx.alumno.correo, fx.clave);
+        await entrar(fx.alumno.correo);
+
+        const lista = await listarSesiones();
+        expect(lista.length).toBeGreaterThanOrEqual(2);
+        expect(lista[0]).toEqual(expect.objectContaining({ id: expect.any(String), ip: expect.any(String), iniciada_en: expect.any(String), ultimo_uso_en: expect.any(String) }));
+        expect(lista.every((s) => s.actual === false)).toBe(true);
+
+        const tokenAntes = auth.accessToken;
+        await cerrarTodasLasSesiones();
+        expect(auth.isAuthenticated).toBe(false);
+
+        // El access token anterior ya no vale en ningún sitio de la API.
+        const err = await falla(obtenerPerfilConToken(tokenAntes));
+        expect(err.response.status).toBe(401);
+        expect(codigoDeError(err)).toBe("ERR_TOKEN_REVOCADO");
+
+        // Y se puede volver a entrar con la misma clave.
+        expect((await iniciarSesion(fx.alumno.correo, fx.clave)).access_token).toBeTruthy();
+    });
+
+    it("CU-09: cualquier persona autenticada consulta catálogos con su sesión (sin llave)", async () => {
+        await entrar(fx.alumno.correo);
+
+        for (const tipo of ["facultades", "escuelas", "unidades", "carreras"]) {
+            const r = await consultarCatalogo(tipo);
+            expect(Array.isArray(r.data), tipo).toBe(true);
+            expect(r.meta).toMatchObject({ pagina: 1 });
+            expect(r.sinConexion).toBe(false);
+        }
+    });
+
+    it("CU-09: sin sesión la consulta de catálogos responde 401 con un mensaje legible", async () => {
+        auth.clearMemorySession();
+        const err = await falla(consultarCatalogo("facultades"));
+        expect(err.response.status).toBe(401);
+        expect(codigoDeError(err)).toBe("ERR_CREDENCIAL");
     });
 });

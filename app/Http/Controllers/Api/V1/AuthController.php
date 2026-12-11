@@ -73,6 +73,15 @@ class AuthController extends Controller
         return response()->json(['usuario' => $this->payloadUsuario($request->user())]);
     }
 
+    /** GET /api/v1/auth/sesiones — sesiones abiertas del titular (RF-12, INT-08). */
+    public function sesiones(Request $request): JsonResponse
+    {
+        $cookie = (string) $request->cookie(config('oidc.refresh_cookie'));
+
+        return response()->json(['data' => $this->tokens->sesionesActivas($request->user(), $cookie !== '' ? $cookie : null)])
+            ->header('Cache-Control', 'no-store');
+    }
+
     public function logoutAll(Request $request): Response
     {
         $this->tokens->revocarTodosDeUsuario($request->user()->id);

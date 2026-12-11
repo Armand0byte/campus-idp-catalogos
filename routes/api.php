@@ -15,27 +15,28 @@ use Illuminate\Support\Facades\Route;
 // --- Estudiante A: autenticación ---
 Route::prefix('v1/auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
-    Route::post('/refresh', [AuthController::class, 'refresh'])->middleware('throttle:30,1');
-    Route::post('/logout', [AuthController::class, 'logout'])->middleware('throttle:30,1');
+    Route::post('/refresh', [AuthController::class, 'refresh'])->middleware('throttle:30,1,refresh');
+    Route::post('/logout', [AuthController::class, 'logout'])->middleware('throttle:30,1,logout');
 
     Route::middleware('jwt')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
+        Route::get('/sesiones', [AuthController::class, 'sesiones'])->middleware('throttle:60,1,sesiones');
         Route::post('/logout-all', [AuthController::class, 'logoutAll'])->middleware('throttle:5,1,logout-all');
-        Route::post('/cambiar-clave', [AuthController::class, 'cambiarClave'])->middleware('throttle:5,1');
+        Route::post('/cambiar-clave', [AuthController::class, 'cambiarClave'])->middleware('throttle:5,1,cambiar-clave');
     });
 });
 
 // --- Estudiante C: ciclo de la cuenta ---
 Route::prefix('v1/cuenta')->group(function () {
     Route::get('/validar-token', [CuentaCicloVidaController::class, 'validarToken']);
-    Route::post('/activar', [CuentaCicloVidaController::class, 'activar'])->middleware('throttle:10,1');
-    Route::post('/recuperar', [CuentaCicloVidaController::class, 'recuperar'])->middleware('throttle:5,1');
-    Route::post('/restablecer', [CuentaCicloVidaController::class, 'restablecer'])->middleware('throttle:10,1');
+    Route::post('/activar', [CuentaCicloVidaController::class, 'activar'])->middleware('throttle:10,1,activar');
+    Route::post('/recuperar', [CuentaCicloVidaController::class, 'recuperar'])->middleware('throttle:5,1,recuperar');
+    Route::post('/restablecer', [CuentaCicloVidaController::class, 'restablecer'])->middleware('throttle:10,1,restablecer');
 });
 
 // --- Estudiante B: gestión de usuarios (solo ADMIN, con el JWT de CU-01) ---
 // Los ids inválidos llegan al servicio y responden 404 con el formato del contrato.
-Route::prefix('v1/usuarios')->middleware(['jwt', 'rol:ADMIN', 'throttle:120,1'])->group(function () {
+Route::prefix('v1/usuarios')->middleware(['jwt', 'rol:ADMIN', 'throttle:120,1,usuarios'])->group(function () {
     Route::get('/', [UsuarioController::class, 'listar']);
     Route::post('/', [UsuarioController::class, 'crear']);
     Route::get('/roles', [UsuarioController::class, 'roles']); // Antes de /{id}

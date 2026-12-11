@@ -184,8 +184,7 @@ class St03RecuperarContrasenaTest extends TestCase
         $this->withToken($viejo)->getJson('/api/v1/auth/me')->assertOk();
 
         $token = $this->token($u, now()->addMinutes(30));
-        // La revocación compara el `iat` del JWT con time() real (travel() no lo mueve): se espera 1 s real.
-        sleep(1);
+        // Sin espera: la revocación usa un contador de generación en BD, no la hora (D-03).
         $this->restablecer($token)->assertOk();
 
         $this->withToken($viejo)->getJson('/api/v1/auth/me')
@@ -286,12 +285,18 @@ class St03RecuperarContrasenaTest extends TestCase
         $this->assertNull(TokenCuenta::where('usuario_id', $u->id)->sole()->usado_en);
     }
 
-    public function test_payload_sin_token_responde_422(): void
+    public function test_payload_sin_token_o_con_token_corto_responde_422_de_token_no_de_politica(): void
     {
+        // D-02: antes salía ERR_POLITICA_CLAVE con un mensaje sobre la contraseña, aunque la clave fuera buena.
         $this->postJson('/api/v1/cuenta/restablecer', [
             'password_nueva' => self::CLAVE_NUEVA,
             'password_confirmacion' => self::CLAVE_NUEVA,
-        ])->assertStatus(422);
+        ])->assertStatus(422)->assertJsonPath('error_code', 'ERR_VALIDACION')->assertJsonStructure(['detalle' => ['token']]);
+
+        $this->restablecer('corto')->assertStatus(422)->assertJsonPath('error_code', 'ERR_VALIDACION');
+
+        // Si fallan las dos cosas, manda el token: sin enlace válido no hay nada que decir de la contraseña.
+        $this->restablecer('corto', 'debil')->assertStatus(422)->assertJsonPath('error_code', 'ERR_VALIDACION');
     }
 
     /* ---------- Falla de INT-06 (correo) ---------- */
@@ -321,11 +326,6 @@ class St03RecuperarContrasenaTest extends TestCase
 
     public function test_ds_03_x_con_cola_sync_y_correo_caido_la_solicitud_no_debe_responder_500(): void
     {
-        // DEFECTO D-01 ABIERTO: hoy responde 500. Con el parche `opcional-fix-recuperacion-sync.patch`
-        // (try/catch en CuentaCicloVidaService::solicitarRecuperacion) esta prueba pasa. Al aplicarlo,
-        // borra la línea siguiente para que quede activa.
-        $this->markTestSkipped('D-01: /cuenta/recuperar devuelve 500 con cola sync y SMTP caído (ver parche opcional).');
-
         // En desarrollo la cola es `sync`: el envío corre dentro de la petición. Un SMTP caído no puede
         // devolver 500 (ni delatar con ello que el correo existe).
         $this->app->bind(NotificadorCorreoInterface::class, fn () => new class implements NotificadorCorreoInterface
@@ -342,11 +342,8 @@ class St03RecuperarContrasenaTest extends TestCase
 
     public function test_d_04_el_limite_de_recuperar_no_se_gasta_con_las_llamadas_a_otras_rutas(): void
     {
-        // DEFECTO D-04 ABIERTO: los `throttle:N,1` sin nombre comparten un único contador por IP, así que seis
-        // intentos de activar dejan sin cupo a /cuenta/recuperar (límite 5). Con el parche
-        // `opcional-fix-limites-compartidos.patch` (un nombre por ruta) pasa. Al aplicarlo, borra el skip.
-        $this->markTestSkipped('D-04: los límites de peticiones sin nombre comparten contador (ver parche opcional).');
-
+        // D-04: los `throttle:N,1` sin nombre compartían un solo contador por IP; seis intentos de activar
+        // dejaban sin cupo a /cuenta/recuperar (límite 5). Cada ruta lleva ahora su propio nombre.
         for ($i = 0; $i < 6; $i++) {
             $this->postJson('/api/v1/cuenta/activar', [
                 'token' => str_repeat('a', 64), 'password_nueva' => self::CLAVE_NUEVA, 'password_confirmacion' => self::CLAVE_NUEVA,

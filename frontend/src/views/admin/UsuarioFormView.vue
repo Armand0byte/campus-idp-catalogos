@@ -124,6 +124,7 @@
 </template>
 
 <script setup>
+import { mensajeDeError } from "@/utils/errores";
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { agruparRoles, erroresPorCampo, usuariosService } from "@/services/usuariosService";
@@ -184,7 +185,7 @@ async function cargarUsuario() {
         usuario.value = await usuariosService.obtener(route.params.id);
         form.roles = [...(usuario.value.roles || [])];
     } catch (err) {
-        error.value = err.response?.data?.mensaje || "No se pudo cargar el usuario.";
+        error.value = mensajeDeError(err, "No se pudo cargar el usuario.");
     } finally {
         cargandoDatos.value = false;
     }
@@ -229,7 +230,7 @@ async function guardar() {
         }
     } catch (err) {
         errores.value = erroresPorCampo(err);
-        error.value = err.response?.data?.mensaje || "Ocurrió un error al guardar.";
+        error.value = mensajeDeError(err, "Ocurrió un error al guardar.");
     } finally {
         guardando.value = false;
     }
