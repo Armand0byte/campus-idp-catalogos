@@ -17,10 +17,14 @@ if (crudo) {
     comprobar("manifest: nombre, nombre corto y start_url", Boolean(m.name && m.short_name && m.start_url));
     comprobar("manifest: display standalone", m.display === "standalone", String(m.display));
     for (const tam of ["192x192", "512x512"]) {
-        const icono = (m.icons || []).find((i) => i.sizes === tam);
+        const icono = (m.icons || []).find((i) => i.sizes === tam && i.purpose !== "maskable");
         const existe = icono && existsSync(join(dist, icono.src.replace(/^\//, "")));
         comprobar(`manifest: icono ${tam} declarado y presente en dist/`, Boolean(existe), icono ? icono.src : "no declarado");
     }
+    const maskable = (m.icons || []).find((i) => i.purpose === "maskable");
+    comprobar("manifest: icono maskable declarado y presente en dist/", Boolean(maskable && existsSync(join(dist, maskable.src.replace(/^\//, "")))),
+        maskable ? maskable.src : "no declarado");
+    comprobar("existen favicon.ico y apple-touch-icon.png en dist/", existsSync(join(dist, "favicon.ico")) && existsSync(join(dist, "apple-touch-icon.png")));
 }
 
 // 2. Service worker

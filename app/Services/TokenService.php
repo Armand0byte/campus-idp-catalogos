@@ -10,6 +10,7 @@ use Firebase\JWT\Key;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 class TokenService
@@ -163,6 +164,36 @@ class TokenService
             RefreshToken::where('familia_id', $rt->familia_id)->whereNull('revocado_en')
                 ->update(['revocado_en' => now()]);
         }
+    }
+
+    /**
+     * Sesiones (dispositivos) abiertas del usuario: una por familia de refresh tokens vigente, o sea sin
+     * revocar, sin expirar y de la generación de sesión actual. `$refreshActual` es el valor de la cookie
+     * de quien consulta, para marcar cuál es «esta sesión».
+     *
+     * @return list<array{id:string,iniciada_en:string,ultimo_uso_en:string,ip:?string,dispositivo:?string,actual:bool}>
+     */
+    public function sesionesActivas(Usuario $u, ?string $refreshActual): array
+    {
+        $familiaActual = $refreshActual
+            ? RefreshToken::where('token_hash', hash('sha256', $refreshActual))->where('usuario_id', $u->id)->value('familia_id')
+            : null;
+
+        return RefreshToken::where('usuario_id', $u->id)
+            ->whereNull('revocado_en')->whereNull('usado_en')
+            ->where('expira_en', '>', now())
+            ->where('generacion_sesion', (int) $u->generacion_sesion)
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->get()
+            ->map(fn (RefreshToken $rt) => [
+                'id' => $rt->familia_id,
+                // Cada rotación crea un token nuevo en la misma familia: el más antiguo marca el inicio.
+                'iniciada_en' => Carbon::parse(RefreshToken::where('familia_id', $rt->familia_id)->min('created_at'))->toIso8601String(),
+                'ultimo_uso_en' => $rt->created_at->toIso8601String(),
+                'ip' => $rt->ip,
+                'dispositivo' => $rt->user_agent,
+                'actual' => $familiaActual !== null && $rt->familia_id === $familiaActual,
+            ])->all();
     }
 
     /**

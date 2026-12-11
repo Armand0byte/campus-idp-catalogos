@@ -130,6 +130,7 @@
 </template>
 
 <script setup>
+import { mensajeDeError } from "@/utils/errores";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { agruparRoles, usuariosService } from "@/services/usuariosService";
@@ -166,7 +167,7 @@ async function cargarUsuarios(page = 1) {
         meta.value = res.meta || { total: usuarios.value.length, page: 1, per_page: 10, last_page: 1 };
     } catch (err) {
         if (consulta !== ultimaConsulta) return;
-        error.value = err.response?.data?.mensaje || "No se pudo cargar la lista de usuarios.";
+        error.value = mensajeDeError(err, "No se pudo cargar la lista de usuarios.");
     } finally {
         if (consulta === ultimaConsulta) cargando.value = false;
     }
@@ -190,7 +191,7 @@ async function reenviar(usuario) {
         const res = await usuariosService.reenviarActivacion(usuario.id);
         aviso.value = `${res.mensaje || "Se envió un nuevo enlace de activación."} (${usuario.correo})`;
     } catch (err) {
-        error.value = err.response?.data?.mensaje || "No se pudo reenviar la activación.";
+        error.value = mensajeDeError(err, "No se pudo reenviar la activación.");
     } finally {
         reenviandoId.value = null;
     }
@@ -221,7 +222,7 @@ async function confirmarBaja() {
         aviso.value = `${usuario.nombres} ${usuario.apellidos} fue dado de baja.`;
         enBaja.value = null;
     } catch (err) {
-        error.value = err.response?.data?.mensaje || "No se pudo dar de baja al usuario.";
+        error.value = mensajeDeError(err, "No se pudo dar de baja al usuario.");
         enBaja.value = null;
     } finally {
         procesando.value = false;

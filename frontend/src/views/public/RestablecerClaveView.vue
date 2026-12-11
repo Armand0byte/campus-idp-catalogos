@@ -76,6 +76,8 @@
 </template>
 
 <script setup>
+import { mensajeDeError } from "@/utils/errores";
+import { evaluarPoliticaClave } from "@/utils/passwordPolicy";
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 import { cuentaService } from "@/services/cuentaService";
@@ -93,16 +95,8 @@ const mensajeExito = ref("");
 const errorMensaje = ref("");
 const esErrorDeToken = ref(false);
 
-const reglas = computed(() => {
-    const val = passwordNueva.value;
-    return {
-        longitud: val.length >= 12,
-        mayuscula: /[A-Z]/.test(val),
-        minuscula: /[a-z]/.test(val),
-        numero: /\d/.test(val),
-        simbolo: /[^A-Za-z0-9]/.test(val),
-    };
-});
+// La política (12 caracteres, mayúscula, minúscula, número y símbolo) vive solo en utils/passwordPolicy.js.
+const reglas = computed(() => evaluarPoliticaClave(passwordNueva.value).reglas);
 
 const politicaCumplida = computed(() =>
     Object.values(reglas.value).every(Boolean),
@@ -141,9 +135,10 @@ async function enviar() {
             "ERR_TOKEN_EXPIRADO",
             "ERR_TOKEN_USADO",
         ].includes(code);
-        errorMensaje.value =
-            err.response?.data?.mensaje ||
-            "No se pudo restablecer la contraseña. Intenta solicitar un nuevo enlace.";
+        errorMensaje.value = mensajeDeError(
+            err,
+            "No se pudo restablecer la contraseña. Intenta solicitar un nuevo enlace.",
+        );
     } finally {
         cargando.value = false;
     }

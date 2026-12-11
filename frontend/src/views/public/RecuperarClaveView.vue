@@ -33,6 +33,7 @@
 </template>
 
 <script setup>
+import { mensajeDeError } from "@/utils/errores";
 import { computed, ref } from "vue";
 import { cuentaService } from "@/services/cuentaService";
 import { useNetworkStore } from "@/stores/networkStore";
@@ -62,14 +63,10 @@ async function enviar() {
             "Si el correo existe y está activo, recibirás instrucciones en unos minutos.";
         enviado.value = true;
     } catch (err) {
-        if (err.response?.status === 429) {
-            errorMensaje.value =
-                "Has realizado demasiados intentos. Espera unos minutos antes de volver a intentarlo.";
-        } else {
-            errorMensaje.value =
-                err.response?.data?.mensaje ||
-                "No se pudo procesar la solicitud. Intenta nuevamente.";
-        }
+        errorMensaje.value = mensajeDeError(
+            err,
+            "No se pudo procesar la solicitud. Intenta nuevamente.",
+        );
     } finally {
         cargando.value = false;
     }

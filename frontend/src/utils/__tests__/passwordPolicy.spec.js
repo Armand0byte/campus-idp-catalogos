@@ -13,6 +13,11 @@ describe("evaluarPoliticaClave", () => {
         expect(res.valida).toBe(false);
     });
 
+    it("la frontera es 12: 11 caracteres no alcanzan y 12 exactos sí", () => {
+        expect(evaluarPoliticaClave("Abcdef#1234").valida).toBe(false);   // 11
+        expect(evaluarPoliticaClave("Abcdef#12345").valida).toBe(true);   // 12
+    });
+
     it("rechaza contraseñas sin símbolo", () => {
         const res = evaluarPoliticaClave("CampusSegura2026");
         expect(res.reglas.simbolo).toBe(false);

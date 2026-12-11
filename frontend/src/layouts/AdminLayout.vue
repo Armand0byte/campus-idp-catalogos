@@ -13,6 +13,12 @@
                     {{ item.label }}
                 </RouterLink>
 
+                <p class="nav-section">Consulta</p>
+                <RouterLink v-for="item in menuConsulta" :key="item.to" :to="item.to" class="nav-item"
+                    active-class="nav-item-active">
+                    {{ item.label }}
+                </RouterLink>
+
                 <template v-if="menuVisible.length">
                     <p class="nav-section">Gestión de cuentas</p>
                     <RouterLink v-for="item in menuVisible" :key="item.to" :to="item.to" class="nav-item"
@@ -76,7 +82,11 @@ const usuarioActual = computed(() => {
 const menuCuenta = [
     { label: "Mi perfil", to: "/app/perfil" },
     { label: "Cambiar contraseña", to: "/app/seguridad/contrasena" },
+    { label: "Sesiones", to: "/app/seguridad/sesiones" },
 ];
+
+// Consulta abierta a toda persona autenticada (CU-09).
+const menuConsulta = [{ label: "Catálogos", to: "/app/catalogos" }];
 
 // Mismos roles que exigen las rutas (router) y la API (/usuarios: solo ADMIN).
 const itemsMenu = [

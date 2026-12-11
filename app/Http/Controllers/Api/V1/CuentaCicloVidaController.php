@@ -43,19 +43,8 @@ class CuentaCicloVidaController extends Controller
 
     public function activar(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            'token' => ['required', 'string', 'min:32'],
-            'password_nueva' => ['required', 'string', Password::min(12)->mixedCase()->numbers()->symbols()],
-                                     'password_confirmacion' => ['required', 'same:password_nueva'],
-        ]);
-
-        if ($validator->fails()) {
-            return $this->errorJson(
-                422,
-                'ERR_POLITICA_CLAVE',
-                'La contraseña debe tener al menos 12 caracteres, mayúscula, minúscula, número, símbolo y coincidir con la confirmación.',
-                $validator->errors()->toArray()
-            );
+        if ($error = $this->validarCuerpoNuevaClave($request)) {
+            return $error;
         }
 
         try {
@@ -71,19 +60,8 @@ class CuentaCicloVidaController extends Controller
 
     public function restablecer(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            'token' => ['required', 'string', 'min:32'],
-            'password_nueva' => ['required', 'string', Password::min(12)->mixedCase()->numbers()->symbols()],
-                                     'password_confirmacion' => ['required', 'same:password_nueva'],
-        ]);
-
-        if ($validator->fails()) {
-            return $this->errorJson(
-                422,
-                'ERR_POLITICA_CLAVE',
-                'La contraseña debe tener al menos 12 caracteres, mayúscula, minúscula, número, símbolo y coincidir con la confirmación.',
-                $validator->errors()->toArray()
-            );
+        if ($error = $this->validarCuerpoNuevaClave($request)) {
+            return $error;
         }
 
         try {
@@ -113,6 +91,41 @@ class CuentaCicloVidaController extends Controller
         return response()->json([
             'mensaje' => 'Si el correo está registrado y activo, recibirás un enlace para restablecer tu contraseña en unos instantes.',
         ]);
+    }
+
+    /**
+     * Valida { token, password_nueva, password_confirmacion } de activar y restablecer.
+     * Un problema con el token se informa como ERR_VALIDACION (tiene prioridad): el mensaje de la política
+     * de contraseña solo sale cuando el fallo es de la contraseña.
+     */
+    private function validarCuerpoNuevaClave(Request $request): ?JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'token' => ['required', 'string', 'min:32'],
+            'password_nueva' => ['required', 'string', Password::min(12)->mixedCase()->numbers()->symbols()],
+            'password_confirmacion' => ['required', 'same:password_nueva'],
+        ]);
+
+        if (! $validator->fails()) {
+            return null;
+        }
+
+        $errores = $validator->errors();
+        if ($errores->has('token')) {
+            return $this->errorJson(
+                422,
+                'ERR_VALIDACION',
+                'El enlace está incompleto o no es válido. Abre de nuevo el enlace que recibiste por correo.',
+                ['token' => $errores->get('token')]
+            );
+        }
+
+        return $this->errorJson(
+            422,
+            'ERR_POLITICA_CLAVE',
+            'La contraseña debe tener al menos 12 caracteres, mayúscula, minúscula, número, símbolo y coincidir con la confirmación.',
+            $errores->toArray()
+        );
     }
 
     private function mapearErrorToken(HttpException $e): JsonResponse

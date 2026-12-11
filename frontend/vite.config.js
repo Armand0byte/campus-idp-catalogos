@@ -10,8 +10,11 @@ export default defineConfig({
             registerType: "prompt",
             includeAssets: [
                 "favicon.ico",
+                "favicon.svg",
+                "apple-touch-icon.png",
                 "icons/icon-192.png",
                 "icons/icon-512.png",
+                "icons/icon-maskable-512.png",
             ],
             manifest: {
                 name: "Campus IdP — Identidad y Catálogos",
@@ -33,7 +36,14 @@ export default defineConfig({
                         src: "/icons/icon-512.png",
                         sizes: "512x512",
                         type: "image/png",
-                        purpose: "any maskable",
+                        purpose: "any",
+                    },
+                    {
+                        // Versión con zona segura para los recortes circulares y redondeados de Android.
+                        src: "/icons/icon-maskable-512.png",
+                        sizes: "512x512",
+                        type: "image/png",
+                        purpose: "maskable",
                     },
                 ],
             },

@@ -1,4 +1,5 @@
 <script setup>
+import { mensajeDeError } from "@/utils/errores";
 import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useAuthStore } from "@/stores/authStore";
@@ -38,10 +39,7 @@ async function enviar() {
         password.value = "";
         await abrirSesion(data.access_token, data.usuario);
     } catch (e) {
-        const status = e?.response?.status;
-        if (!e.response) error.value = "Sin conexión con el servidor. Verifica tu red.";
-        else if (status === 429) error.value = "Demasiados intentos. Espera un minuto e intenta de nuevo.";
-        else error.value = e.response.data?.mensaje || "No se pudo iniciar sesión.";
+        error.value = mensajeDeError(e, "No se pudo iniciar sesión.");
     } finally {
         cargando.value = false;
     }

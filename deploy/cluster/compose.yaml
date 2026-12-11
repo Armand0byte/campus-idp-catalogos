@@ -64,6 +64,18 @@ services:
     command: ["php", "artisan", "schedule:work"]
     healthcheck:
       disable: true
+  # Worker de correos (activación y recuperación): consume la cola Redis. El orden de --queue importa: las
+  # recuperaciones de contraseña van primero. Sin --queue el worker solo mira la cola `default` y no envía nada.
+  # Requiere QUEUE_CONNECTION=redis en el .env del clúster. --max-time hace que se recicle cada hora.
+  worker:
+    <<: *app
+    command: ["php", "artisan", "queue:work", "redis", "--queue=correos-prioritarios,correos-activacion", "--sleep=3", "--max-time=3600"]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    deploy:
+      replicas: 2
+    healthcheck:
+      disable: true
   gateway:
     build:
       context: ../..
