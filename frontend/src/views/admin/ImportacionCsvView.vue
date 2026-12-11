@@ -21,6 +21,15 @@
                 </button>
             </div>
 
+        <div class="template-row">
+                <span class="muted">¿Quieres un respaldo o lista de los usuarios actuales?</span>
+                <button type="button" class="btn-outline" :disabled="exportando || !network.isOnline"
+                    @click="exportarUsuarios">
+                    {{ exportando ? "Generando archivo..." : "Exportar usuarios (CSV)" }}
+                </button>
+         </div>
+            <p v-if="errorExportar" class="field-error" role="alert">{{ errorExportar }}</p>
+
             <div class="upload-box">
                 <input id="csv-input" type="file" accept=".csv,text/csv" :disabled="subiendo || !network.isOnline"
                     @change="onFileChange" />
@@ -112,6 +121,8 @@ const TAMANO_MAXIMO = 2 * 1024 * 1024;
 
 const network = useNetworkStore();
 
+const exportando = ref(false);
+const errorExportar = ref("");
 const archivo = ref(null);
 const previewFilas = ref([]);
 const subiendo = ref(false);
@@ -188,6 +199,46 @@ function descargarPlantilla() {
     a.download = "plantilla_usuarios.csv";
     a.click();
     URL.revokeObjectURL(url);
+}
+
+/** Escapa un valor para CSV y neutraliza fórmulas (=, +, -, @) para evitar CSV injection en Excel. */
+function celdaCsv(valor) {
+    let texto = String(valor ?? "");
+    if (/^[=+\-@\t\r]/.test(texto)) texto = "'" + texto;
+    return `"${texto.replace(/"/g, '""')}"`;
+}
+
+async function exportarUsuarios() {
+    exportando.value = true;
+    errorExportar.value = "";
+
+    try {
+        const usuarios = await usuariosService.listarTodos();
+
+        const filas = [
+            ["Nombre completo", "Correo", "Roles", "Estado"],
+            ...usuarios.map((u) => [
+                `${u.nombres} ${u.apellidos}`.trim(),
+                u.correo,
+                (u.roles || []).join("|"), // mismo formato que la importación
+                u.estado,
+            ]),
+        ];
+        const contenido = filas.map((fila) => fila.map(celdaCsv).join(",")).join("\r\n");
+
+        // BOM para que Excel abra los acentos correctamente
+        const blob = new Blob(["﻿" + contenido], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `usuarios_${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        errorExportar.value = err.response?.data?.mensaje || "No se pudo exportar la lista de usuarios.";
+    } finally {
+        exportando.value = false;
+    }
 }
 </script>
 
