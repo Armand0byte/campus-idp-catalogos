@@ -30,10 +30,7 @@ class TokenMalformadoTest extends TestCase
 
     public function test_un_bearer_malformado_responde_401_no_500(): void
     {
-        // D-07 ABIERTO: hoy responde 500. Con `docs/opcional-fix-token-malformado.patch` (captura DomainException
-        // en AutenticarJwt y en logout) pasa. Al aplicarlo, borra la línea siguiente.
-        $this->markTestSkipped('D-07: Bearer malformado responde 500 (ver parche opcional).');
-
+        // D-07 cerrado: TokenService::decodificarAccess convierte la DomainException de php-jwt en AuthException (401).
         foreach (['no.es.un-jwt', 'aaa.bbb.ccc'] as $token) {
             foreach (['/api/v1/auth/me', '/api/v1/usuarios', '/api/v1/catalogos/facultades', '/oidc/userinfo'] as $ruta) {
                 $this->withToken($token)->getJson($ruta)->assertStatus(401);

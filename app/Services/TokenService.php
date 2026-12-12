@@ -84,7 +84,12 @@ class TokenService
             throw new AuthException('ERR_TOKEN_INVALIDO', 'Token no válido.', 401);
         }
         JWT::$leeway = 5;
-        $c = JWT::decode($jwt, new Key($this->publica(), 'RS256'));
+        try {
+            $c = JWT::decode($jwt, new Key($this->publica(), 'RS256'));
+        } catch (\DomainException) {
+            // Cabecera o payload con forma de JWT pero que no son JSON válido (token manipulado a mano): 401, no 500.
+            throw new AuthException('ERR_TOKEN_INVALIDO', 'Token no válido.', 401);
+        }
         if (($c->iss ?? null) !== config('oidc.issuer') || ($c->aud ?? null) !== $this->audiencia($userinfo)
             || ! is_string($c->jti ?? null) || ! Str::isUuid($c->jti)
             || ! is_string($c->sub ?? null) || ! Str::isUuid($c->sub)
