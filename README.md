@@ -135,6 +135,25 @@ Abre Docker Desktop, espera a que arranque el motor y abre el repositorio en VS 
 
 La configuración y la clave se conservan en `.env`. Después de actualizar el código, repite `composer install` o `npm.cmd ci` si cambian sus archivos de bloqueo, `php artisan migrate` si hay migraciones nuevas y `npm.cmd run build` si cambian los recursos del frontend.
 
+## Pruebas
+
+Un solo comando corre todas las suites del proyecto (API, frontend, PWA y frontend contra la API real) y al final muestra un resumen. Termina con código distinto de 0 si alguna falla.
+
+```powershell
+npm.cmd run test:all
+```
+
+| Suite | Comando que ejecuta |
+| --- | --- |
+| API Laravel | `composer test` |
+| Frontend (Vitest) | `npm test` en `frontend/` |
+| PWA (build + offline mínimo) | `npm run verify:pwa` en `frontend/` |
+| Frontend ↔ API real | `npm run test:api` en `frontend/` |
+
+La última suite necesita una API en marcha; el script la levanta solo con una base SQLite temporal, llaves OIDC temporales, `CACHE_STORE=array` y correo por log, sin tocar tu base de datos ni Redis, y la apaga al terminar. Requisitos: `composer install`, `npm --prefix frontend ci` y un `.env` con `APP_KEY`.
+
+Opciones: `npm run test:all -- --detener` (se detiene en la primera suite que falle), `-- --sin-api` (omite la suite contra la API real) y `-- --solo=php,pwa` (solo las suites indicadas: `php`, `front`, `pwa`, `api`).
+
 ## Trabajo con GitHub
 
 Trabaja en la rama que te asignaron. Antes de empezar una tarea, con tus cambios locales guardados en un commit, actualiza tu rama con lo que ya se integró a `main`. Reemplaza `nombre-de-tu-rama` por tu rama.
