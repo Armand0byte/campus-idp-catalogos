@@ -132,4 +132,25 @@ export const usuariosService = {
         });
         return data;
     },
+
+
+    /**
+     * Descarga todos los usuarios recorriendo GET /usuarios página por página
+     * (el backend limita per_page a 100). Devuelve UsuarioResumen[].
+     */
+    async listarTodos({ buscar = "", rol = "", estado = "" } = {}) {
+        const POR_PAGINA = 100; // = UsuarioRepository::POR_PAGINA_MAXIMO
+        const todos = [];
+        let page = 1;
+        let ultima = 1;
+
+        do {
+            const res = await this.listar({ buscar, rol, estado, page, per_page: POR_PAGINA });
+            todos.push(...(res.data || []));
+            ultima = res.meta?.last_page || 1;
+            page += 1;
+        } while (page <= ultima);
+
+        return todos;
+    },
 };
